@@ -114,8 +114,25 @@ local DROP_TIME           = 0.3
 local DROP_CLOSE          = 0.22
 local DROP_ROW_FADE       = 0.22
 local DROP_STAGGER        = 0.035
-local HEADER_H            = 38
+local HEADER_H            = 48
+-- centro vertical de los controles del header (titulo, minimizar,
+-- cerrar y switch). La barra de arrastre vive arriba (y=5..10): este
+-- offset deja unos pixeles de aire para que no la toque.
+local HEADER_CONTENT_Y    = 27
 local SAFE_TEXT_LIMIT     = 90000
+-- estilo por defecto de los apartados cuadrados (Library/States/Toy...)
+local TAB_SQUARE = {
+	size = 46,
+	radius = 10,
+	gap = 6,
+	idleBg = Color3.fromRGB(78, 78, 78),
+	hoverBg = Color3.fromRGB(96, 96, 96),
+	activeBg = Color3.fromRGB(118, 118, 118),
+	idleText = Color3.fromRGB(215, 215, 215),
+	activeText = Color3.fromRGB(255, 255, 255),
+	iconSize = 18,
+	labelSize = 8,
+}
 -- dropdown flotante global (hermano de la ventana, por encima de todo)
 local DROP_BACK_Z         = 1999
 local DROP_Z              = 2000
@@ -127,8 +144,6 @@ local SHADOW_TRANSPARENCY = 0.55
 local BAR_TRANSPARENCY    = 0.6
 local DRAG_BAR_IN         = UDim2.new(0.5, 0, 0, 5)
 local DRAG_BAR_OUT        = UDim2.new(0.5, 0, 0, -9)
-local DRAG_BAR_SIZE       = UDim2.new(0, 72, 0, 5)
-local DRAG_BAR_SIZE_HOVE  = UDim2.new(0, 88, 0, 7)
 
 local KEYBIND_ICON = "rbxthumb://type=Asset&id=125168489828313&w=420&h=420"
 local RESIZE_ICON  = "rbxthumb://type=Asset&id=82041111650203&w=420&h=420"
@@ -731,6 +746,96 @@ function Page:AddLabel(opts)
 	}
 end
 
+-- Fila de chips redondeados (All / Favorites / Keys / Customs).
+-- Cada chip es un boton horizontal; el estado activo lo pinta la lib.
+function Page:AddChipBar(opts)
+	opts = opts or {}
+	local height = tonumber(opts.height) or 24
+	local rowH = height + 6
+	local row = Create("Frame", {
+		Name = opts.name or "ChipsRow",
+		Size = UDim2.new(1, 0, 0, rowH),
+		BackgroundTransparency = 1,
+		LayoutOrder = self:_nextOrder(),
+		Parent = self.Scroll,
+	})
+	Create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Left,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, tonumber(opts.gap) or 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = row,
+	})
+
+	local chips = {}
+	local activeId = nil
+	local activeBg = opts.activeBg or COLOR.TEXT
+	local activeText = opts.activeText or COLOR.BG
+	local idleBg = opts.idleBg or COLOR.ROW
+	local idleText = opts.idleText or COLOR.TEXT_DIM
+
+	local function paint()
+		for id, chip in pairs(chips) do
+			local active = (id == activeId)
+			chip.BackgroundColor3 = active and activeBg or idleBg
+			chip.TextColor3 = active and activeText or idleText
+		end
+	end
+
+	for i, spec in ipairs(opts.chips or {}) do
+		local chip = Create("TextButton", {
+			Name = "Chip_" .. tostring(spec.id),
+			Size = UDim2.new(0, tonumber(spec.w) or 48, 0, height),
+			BackgroundColor3 = idleBg,
+			Text = tostring(spec.label or spec.id),
+			TextColor3 = idleText,
+			FontFace = FONT_BOLD,
+			TextSize = tonumber(opts.textSize) or 10,
+			AutoButtonColor = false,
+			LayoutOrder = i,
+			Parent = row,
+		})
+		Round(tonumber(opts.radius) or 8, chip)
+		chip.MouseButton1Click:Connect(function()
+			if opts.onSelect then opts.onSelect(spec.id) end
+		end)
+		chips[spec.id] = chip
+	end
+
+	paint()
+	self:_refresh()
+	return {
+		Frame = row,
+		Chips = chips,
+		SetActive = function(id)
+			activeId = id
+			paint()
+		end,
+		GetActive = function() return activeId end,
+	}
+end
+
+-- Host transparente donde el script monta sus AddVirtualList (una por
+-- lista) y les aplica el alto visible. La lib solo crea el contenedor.
+function Page:AddListHost(opts)
+	opts = opts or {}
+	local host = Create("Frame", {
+		Name = opts.name or "ListHost",
+		Size = UDim2.new(1, 0, 0, tonumber(opts.height) or 0),
+		BackgroundTransparency = 1,
+		LayoutOrder = self:_nextOrder(),
+		Parent = self.Scroll,
+	})
+	self:_refresh()
+	return {
+		Frame = host,
+		SetHeight = function(h)
+			host.Size = UDim2.new(1, 0, 0, math.max(0, tonumber(h) or 0))
+		end,
+	}
+end
+
 function Page:AddButton(opts)
 	opts = opts or {}
 	local rightW = opts.rightWidth or 80
@@ -798,7 +903,7 @@ function Page:AddToggle(opts)
 	if skipProc == nil then skipProc = true end
 	local transparent = (opts.transparent == true)
 	local win = self.window
-	local btn, label = makeRow(self.Scroll, self:_nextOrder(), opts.name, ROW_H, key and 128 or 68)
+	local btn = makeRow(self.Scroll, self:_nextOrder(), opts.name, ROW_H, key and 128 or 68)
 	if transparent then btn.BackgroundTransparency = 1 end
 
 	local switch = Create("Frame", {
@@ -1205,7 +1310,7 @@ function Page:AddKeybind(opts)
 	local skipGameProcessed = opts.skipGameProcessed
 	if skipGameProcessed == nil then skipGameProcessed = true end
 
-	local btn, label = makeRow(self.Scroll, self:_nextOrder(), opts.name, ROW_H, 82)
+	local btn = makeRow(self.Scroll, self:_nextOrder(), opts.name, ROW_H, 82)
 
 	local bindIcon = Create("ImageLabel", {
 		Name = "BindIcon",
@@ -1665,21 +1770,60 @@ function Page:AddVirtualList(opts)
 	local listHeight = tonumber(opts.height) or 260
 	local countH = (opts.showCount ~= false) and 14 or 0
 
+	-- header opcional (p. ej. "+ Add KF" arriba de la lista Customs)
+	local headerCfg = opts.header
+	local headerH = headerCfg and (tonumber(headerCfg.height) or 28) or 0
+	local headerGap = (headerH > 0) and 6 or 0
+
 	local root = Create("Frame", {
 		Name = "VirtualList",
-		Size = UDim2.new(1, 0, 0, listHeight + (opts.searchable ~= false and 36 or 0) + countH),
+		Size = UDim2.new(1, 0, 0, listHeight + (opts.searchable ~= false and 36 or 0) + countH + headerH + headerGap),
 		BackgroundTransparency = 1,
 		LayoutOrder = order,
 		Parent = self.Scroll,
 	})
 
-	local box
+	local header = nil
 	local topOffset = 0
+	if headerCfg then
+		header = Create("Frame", {
+			Name = "ListHeader",
+			Size = UDim2.new(1, 0, 0, headerH),
+			Position = UDim2.new(0, 0, 0, 0),
+			BackgroundTransparency = 1,
+			Parent = root,
+		})
+		local buttons = headerCfg.buttons or {}
+		local n = math.max(1, #buttons)
+		local hGap = 6
+		for i, cfg in ipairs(buttons) do
+			local b = Create("TextButton", {
+				Name = cfg.name or ("HeaderBtn_" .. i),
+				Size = UDim2.new(1 / n, -math.floor((hGap * (n - 1)) / n), 1, 0),
+				Position = UDim2.new((i - 1) / n, math.floor((i - 1) * (hGap / n)), 0, 0),
+				BackgroundColor3 = cfg.color or COLOR.ROW,
+				BackgroundTransparency = 0.2,
+				Text = tostring(cfg.text or "Button"),
+				TextColor3 = COLOR.TEXT,
+				FontFace = FONT_BOLD,
+				TextSize = tonumber(cfg.textSize) or 10,
+				AutoButtonColor = false,
+				Parent = header,
+			})
+			Round(ROW_RADIUS, b)
+			b.MouseButton1Click:Connect(function()
+				if cfg.callback then cfg.callback(b) end
+			end)
+		end
+		topOffset = headerH + headerGap
+	end
+
+	local box
 	if opts.searchable ~= false then
 		local searchContainer
 		searchContainer, box = makeSearchBox(root, opts, 1)
-		searchContainer.Position = UDim2.new(0, 0, 0, 0)
-		topOffset = 36
+		searchContainer.Position = UDim2.new(0, 0, 0, topOffset)
+		topOffset = topOffset + 36
 	end
 
 	local host = Create("Frame", {
@@ -2030,6 +2174,7 @@ function Page:AddVirtualList(opts)
 		Frame = root,
 		Scroll = sf,
 		Box = box,
+		Header = header,
 		SetItems = function(newItems)
 			allItems = newItems or {}
 			rebuild()
@@ -2679,6 +2824,7 @@ function Window:Destroy()
 
 	if self.onClose then pcall(self.onClose) end
 	self:_closeDropdown(true)
+	if self._kfDialog then self._kfDialog:Close() end
 	if self._dragTween then pcall(function() self._dragTween:Cancel() end) end
 	self:_disconnectAll()
 	self:SetVisible(false)
@@ -2786,7 +2932,8 @@ end
 
 function Window:_layoutPages()
 	local hasTabs = self._tabsShown
-	local topY = hasTabs and (40 + (self._contentTopInset or 0)) or 10
+	local tabH = (self.TabBar and self.TabBar.Size.Y.Offset) or 35
+	local topY = hasTabs and (tabH + 5 + (self._contentTopInset or 0)) or 10
 	local footerH = (self._footer and self._footerVisible) and (self._footerHeight + 6) or 0
 	for i = 1, #self._pages do
 		local page = self._pages[i]
@@ -3097,7 +3244,11 @@ function Window:_selectTab(tab)
 	for i = 1, #self._tabs do
 		local t = self._tabs[i]
 		local active = (t == tab)
-		t.Button.TextColor3 = active and COLOR.TEXT or COLOR.TAB_IDLE
+		if t._applyActive then
+			t._applyActive(active)
+		else
+			t.Button.TextColor3 = active and COLOR.TEXT or COLOR.TAB_IDLE
+		end
 		if t.Page ~= tab.Page then
 			t.Page.Group.Visible = false
 		end
@@ -3147,14 +3298,25 @@ function Window:CreateTab(name, opts)
 	end
 
 	local order = #self._tabs + 1
+	local square = (opts.style == "square") or (opts.square == true)
+	local tabSize = square and (tonumber(opts.size) or tonumber(opts.height) or TAB_SQUARE.size) or nil
+	local idleBg = opts.idleBg or TAB_SQUARE.idleBg
+	local hoverBg = opts.hoverBg or TAB_SQUARE.hoverBg
+	local activeBg = opts.activeBg or TAB_SQUARE.activeBg
+	local idleText = opts.idleText or TAB_SQUARE.idleText
+	local activeText = opts.activeText or TAB_SQUARE.activeText
+	local tabPaint = nil
+
 	local btn = Create("TextButton", {
 		Name = "Tab_" .. name,
-		Size = UDim2.new(0, 0, 1, 0),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = COLOR.ROW,
+		Size = square and UDim2.new(0, tabSize, 0, tabSize) or UDim2.new(0, 0, 1, 0),
+		AutomaticSize = square and Enum.AutomaticSize.None or Enum.AutomaticSize.X,
+		BackgroundColor3 = square and idleBg or COLOR.ROW,
+		-- el cuadrado visible es un hijo (TabBg): asi el boton puede
+		-- quedar transparente en reposo sin perder el gris claro.
 		BackgroundTransparency = 1,
-		Text = string.upper(name),
-		TextColor3 = COLOR.TAB_IDLE,
+		Text = square and "" or string.upper(name),
+		TextColor3 = square and idleText or COLOR.TAB_IDLE,
 		FontFace = FONT_MED,
 		TextSize = 12,
 		AutoButtonColor = false,
@@ -3162,16 +3324,114 @@ function Window:CreateTab(name, opts)
 		ZIndex = 4,
 		Parent = self.TabContainer,
 	})
-	Create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = btn })
 
-	btn.MouseEnter:Connect(function()
-		if self._selectedTab and self._selectedTab.Button == btn then return end
-		Tween(btn, { TextColor3 = COLOR.TEXT }, 0.12)
-	end)
-	btn.MouseLeave:Connect(function()
-		if self._selectedTab and self._selectedTab.Button == btn then return end
-		Tween(btn, { TextColor3 = COLOR.TAB_IDLE }, 0.12)
-	end)
+	if square then
+		Round(tonumber(opts.radius) or TAB_SQUARE.radius, btn)
+		local bg = Create("Frame", {
+			Name = "TabBg",
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundColor3 = idleBg,
+			BackgroundTransparency = 0,
+			ZIndex = 4,
+			Parent = btn,
+		})
+		Round(tonumber(opts.radius) or TAB_SQUARE.radius, bg)
+		local stroke = Create("UIStroke", {
+			Name = "ActiveStroke",
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Color = activeText,
+			Thickness = 1,
+			Transparency = 1,
+			Parent = btn,
+		})
+
+		local iconSize = tonumber(opts.iconSize) or TAB_SQUARE.iconSize
+		local icon
+		if opts.icon and tostring(opts.icon) ~= "" then
+			icon = Create("ImageLabel", {
+				Name = "SectionIcon",
+				AnchorPoint = Vector2.new(0.5, 0),
+				Size = UDim2.new(0, iconSize, 0, iconSize),
+				Position = UDim2.new(0.5, 0, 0, 7),
+				BackgroundTransparency = 1,
+				Image = tostring(opts.icon),
+				ImageColor3 = idleText,
+				ZIndex = 5,
+				Parent = btn,
+			})
+		else
+			icon = Create("TextLabel", {
+				Name = "SectionGlyph",
+				AnchorPoint = Vector2.new(0.5, 0),
+				Size = UDim2.new(1, -4, 0, iconSize),
+				Position = UDim2.new(0.5, 0, 0, 5),
+				BackgroundTransparency = 1,
+				Text = tostring(opts.glyph or name:sub(1, 1)),
+				TextColor3 = idleText,
+				FontFace = FONT_BOLD,
+				TextSize = tonumber(opts.glyphSize) or 14,
+				ZIndex = 5,
+				Parent = btn,
+			})
+		end
+
+		local label = Create("TextLabel", {
+			Name = "SectionLabel",
+			Size = UDim2.new(1, -4, 0, 12),
+			Position = UDim2.new(0, 2, 1, -15),
+			BackgroundTransparency = 1,
+			Text = tostring(opts.label or name),
+			TextColor3 = idleText,
+			FontFace = FONT_MED,
+			TextSize = tonumber(opts.labelSize) or TAB_SQUARE.labelSize,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 5,
+			Parent = btn,
+		})
+
+		tabPaint = function(active)
+			btn.BackgroundColor3 = active and activeBg or idleBg
+			-- activo: el propio boton pinta; reposo: lo pinta TabBg
+			btn.BackgroundTransparency = active and 0 or 1
+			bg.BackgroundColor3 = active and activeBg or idleBg
+			local c = active and activeText or idleText
+			if icon.ClassName == "ImageLabel" then
+				icon.ImageColor3 = c
+			else
+				icon.TextColor3 = c
+			end
+			label.TextColor3 = c
+			stroke.Transparency = active and 0.15 or 1
+		end
+		tabPaint(false)
+
+		btn.MouseEnter:Connect(function()
+			if self._selectedTab and self._selectedTab.Button == btn then return end
+			Tween(bg, { BackgroundColor3 = hoverBg }, 0.12)
+		end)
+		btn.MouseLeave:Connect(function()
+			if self._selectedTab and self._selectedTab.Button == btn then return end
+			Tween(bg, { BackgroundColor3 = idleBg }, 0.12)
+		end)
+
+		-- la barra de apartados crece para que el cuadrado quepa con aire
+		local barH = tabSize + 6
+		self._tabBarHeight = math.max(self._tabBarHeight or 35, barH)
+		if self.TabBar.Size.Y.Offset ~= self._tabBarHeight then
+			self.TabBar.Size = UDim2.new(1, 0, 0, self._tabBarHeight)
+		end
+	else
+		Create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = btn })
+		btn.MouseEnter:Connect(function()
+			if self._selectedTab and self._selectedTab.Button == btn then return end
+			Tween(btn, { TextColor3 = COLOR.TEXT }, 0.12)
+		end)
+		btn.MouseLeave:Connect(function()
+			if self._selectedTab and self._selectedTab.Button == btn then return end
+			Tween(btn, { TextColor3 = COLOR.TAB_IDLE }, 0.12)
+		end)
+	end
 
 	local tab = {
 		Name = name,
@@ -3180,6 +3440,7 @@ function Window:CreateTab(name, opts)
 		window = self,
 		showFooter = (opts.showFooter == true),
 		onSelect = opts.onSelect,
+		_applyActive = tabPaint,
 	}
 	function tab:AddSection(o) return page:AddSection(o) end
 	function tab:AddLabel(o) return page:AddLabel(o) end
@@ -3217,14 +3478,14 @@ function Window:AddHeaderToggle(opts)
 	local debounceTime = tonumber(opts.debounce) or 0.5
 	local busy = false
 
-	self.Title.Size = UDim2.new(1, -145, 0, HEADER_H)
-	self.DragArea.Size = UDim2.new(1, -145, 0, HEADER_H)
+	self.Title.Size = UDim2.new(1, -145, 0, 26)
+	self.DragArea.Size = UDim2.new(1, -145, 0, 26)
 
 	local switch = Create("TextButton", {
 		Name = "HeaderSwitch",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.new(0, 44, 0, 22),
-		Position = UDim2.new(1, -104, 0, HEADER_H / 2),
+		Position = UDim2.new(1, -104, 0, HEADER_CONTENT_Y),
 		BackgroundColor3 = value and COLOR.GREEN or Color3.fromRGB(60, 60, 60),
 		AutoButtonColor = false,
 		Text = "",
@@ -3305,10 +3566,15 @@ end
 
 function Window:CreateSpeedFooter(opts)
 	opts = opts or {}
-	-- topInset: franja libre arriba (p. ej. el player "Now playing").
-	-- Todo el contenido de abajo se baja ese mismo numero de pixeles.
-	local topInset = math.max(0, tonumber(opts.topInset) or 0)
-	local footerH = 104 + topInset
+	-- player: franja "Now playing" (art, tiempo y progreso) que vive
+	-- arriba del footer. controls: fila de 5 botones al pie (anterior,
+	-- pausa, siguiente, reverse y reset de velocidad).
+	local playerCfg = opts.player
+	local controlsCfg = opts.controls
+	local playerH = playerCfg and (tonumber(playerCfg.height) or 48) or 0
+	local controlsH = controlsCfg and (tonumber(controlsCfg.height) or 40) or 0
+	local topInset = math.max(0, tonumber(opts.topInset) or 0, playerH)
+	local footerH = 104 + topInset + controlsH
 	self._footerHeight = footerH
 	self._footerVisible = true
 
@@ -3381,9 +3647,20 @@ function Window:CreateSpeedFooter(opts)
 		return b
 	end
 
-	local resetBtn = makeMiniBtn("Reset", "Reset", -128, 42)
-	local revBtn   = makeMiniBtn("Reverse", "Reverse", -82, 48)
-	local revBind  = makeMiniBtn("RevBind", "+", -30, 22)
+	-- con la fila de controles, Reset y Reverse viven alli: aqui solo
+	-- queda el "+" para bindear la tecla de reverse.
+	local resetBtn, revBtn
+	if not controlsCfg then
+		resetBtn = makeMiniBtn("Reset", "Reset", -128, 42)
+		revBtn = makeMiniBtn("Reverse", "Reverse", -82, 48)
+	end
+	local revBind = makeMiniBtn("RevBind", "+", -30, 22)
+
+	if revBtn then
+		reversePaints[#reversePaints + 1] = function(r)
+			revBtn.BackgroundColor3 = r and COLOR.DANGER or COLOR.ROW
+		end
+	end
 
 	local track = Create("Frame", {
 		Name = "Track",
@@ -3498,6 +3775,9 @@ function Window:CreateSpeedFooter(opts)
 	local isReversed = false
 	local revKey = toKeyCode(opts.reverseKey)
 	local slots = {}
+	-- botones que se pintan de rojo cuando el reverse esta activo
+	-- (el mini "Reverse" del slider y el boton Reverse de la fila)
+	local reversePaints = {}
 
 	local function updateAccent()
 		local col = isReversed and COLOR.DANGER or COLOR.GREEN
@@ -3505,7 +3785,9 @@ function Window:CreateSpeedFooter(opts)
 		-- reverse lo pinte de verde/rojo; el valor si sigue el acento
 		fill.BackgroundColor3 = opts.fillColor or col
 		speedValLabel.TextColor3 = col
-		revBtn.BackgroundColor3 = isReversed and COLOR.DANGER or COLOR.ROW
+		for _, paint in ipairs(reversePaints) do
+			paint(isReversed)
+		end
 	end
 
 	local function setSpeed(val, fire)
@@ -3551,15 +3833,19 @@ function Window:CreateSpeedFooter(opts)
 		end
 	end))
 
-	resetBtn.MouseButton1Click:Connect(function()
-		setSpeed(opts.defaultSpeed or 5, true)
-	end)
+	if resetBtn then
+		resetBtn.MouseButton1Click:Connect(function()
+			setSpeed(opts.resetSpeed or opts.defaultSpeed or 5, true)
+		end)
+	end
 
-	revBtn.MouseButton1Click:Connect(function()
-		isReversed = not isReversed
-		updateAccent()
-		if opts.onReverseChanged then opts.onReverseChanged(isReversed) end
-	end)
+	if revBtn then
+		revBtn.MouseButton1Click:Connect(function()
+			isReversed = not isReversed
+			updateAccent()
+			if opts.onReverseChanged then opts.onReverseChanged(isReversed) end
+		end)
+	end
 
 	local bindingRev = false
 	revBind.MouseButton1Click:Connect(function()
@@ -3690,13 +3976,256 @@ function Window:CreateSpeedFooter(opts)
 	updateAccent()
 
 	-- topInset: baja todo el contenido para dejar la franja de arriba
-	-- libre (el player "Now playing" la rellena desde el script)
+	-- libre (el player "Now playing" la rellena desde la lib)
 	if topInset > 0 then
 		for _, c in ipairs(footer:GetChildren()) do
 			if c:IsA("GuiObject") then
 				local p = c.Position
 				c.Position = UDim2.new(p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset + topInset)
 			end
+		end
+	end
+
+	-- ---------- franja "Now playing" (arriba del footer) ----------
+	-- Los setters se definen como no-op y solo se reemplazan si la
+	-- franja existe: el script puede llamarlos siempre sin guardas.
+	local setNowPlaying = function() end
+	local setTime = function() end
+	local setProgress = function() end
+
+	if playerCfg then
+		local art = Create("ImageLabel", {
+			Name = "PlayerArt",
+			Size = UDim2.new(0, 16, 0, 16),
+			Position = UDim2.new(0, 8, 0, 5),
+			BackgroundColor3 = COLOR.ROW,
+			BackgroundTransparency = 0.2,
+			Image = tostring(playerCfg.art or ""),
+			ImageColor3 = COLOR.TEXT,
+			ZIndex = 16,
+			Parent = footer,
+		})
+		Round(4, art)
+
+		local nowPlaying = Create("TextLabel", {
+			Name = "NowPlaying",
+			Size = UDim2.new(1, -128, 0, 14),
+			Position = UDim2.new(0, 28, 0, 4),
+			BackgroundTransparency = 1,
+			Text = tostring(playerCfg.idleText or "Now playing: -"),
+			TextColor3 = COLOR.TEXT_DIM,
+			FontFace = FONT_MED,
+			TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 16,
+			Parent = footer,
+		})
+
+		local time = Create("TextLabel", {
+			Name = "PlayerTime",
+			Size = UDim2.new(0, 92, 0, 14),
+			Position = UDim2.new(1, -100, 0, 4),
+			BackgroundTransparency = 1,
+			Text = "0:00 / 0:00",
+			TextColor3 = COLOR.TEXT,
+			FontFace = FONT_MED,
+			TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 16,
+			Parent = footer,
+		})
+
+		local ptrack = Create("Frame", {
+			Name = "ProgressTrack",
+			-- deja libre el boton de reinicio (18px + margen derecho)
+			Size = UDim2.new(1, -34, 0, 5),
+			Position = UDim2.new(0, 8, 0, 26),
+			BackgroundColor3 = playerCfg.trackColor or Color3.fromRGB(24, 24, 24),
+			ZIndex = 16,
+			Parent = footer,
+		})
+		Round(99, ptrack)
+
+		local pfill = Create("Frame", {
+			Name = "ProgressFill",
+			Size = UDim2.new(0, 0, 1, 0),
+			BackgroundColor3 = playerCfg.progressColor or Color3.fromRGB(235, 235, 235),
+			ZIndex = 17,
+			Parent = ptrack,
+		})
+		Round(99, pfill)
+
+		if playerCfg.glow ~= false then
+			Create("UIShadow", {
+				Name = "ProgressGlow",
+				BlurRadius = UDim.new(0, 4),
+				Color = playerCfg.progressColor or Color3.fromRGB(235, 235, 235),
+				Transparency = 0.55,
+				Offset = UDim2.new(0, 0, 0, 0),
+				ShowBehindParent = false,
+				Parent = pfill,
+			})
+		end
+
+		local pknob = Create("Frame", {
+			Name = "ProgressKnob",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.new(0, 7, 0, 7),
+			Position = UDim2.new(0, 0, 0.5, 0),
+			BackgroundColor3 = playerCfg.progressColor or Color3.fromRGB(255, 255, 255),
+			ZIndex = 18,
+			Parent = ptrack,
+		})
+		Round(99, pknob)
+
+		-- reinicio del reloj (no toca la velocidad): boton circular
+		-- pegado al extremo derecho de la barra de progreso
+		local restart = Create("TextButton", {
+			Name = "RestartBtn",
+			AnchorPoint = Vector2.new(1, 0),
+			Size = UDim2.new(0, 18, 0, 18),
+			Position = UDim2.new(1, -8, 0, 20),
+			BackgroundColor3 = COLOR.ROW,
+			BackgroundTransparency = 0.2,
+			Text = tostring(playerCfg.restartGlyph or "\u{21BA}"),
+			TextColor3 = COLOR.TEXT,
+			FontFace = FONT_BOLD,
+			TextSize = 10,
+			AutoButtonColor = false,
+			ZIndex = 16,
+			Parent = footer,
+		})
+		Circle(restart)
+		restart.MouseButton1Click:Connect(function()
+			if playerCfg.onRestart then playerCfg.onRestart() end
+		end)
+
+		setNowPlaying = function(name, playing)
+			if playing and name and tostring(name) ~= "" then
+				nowPlaying.Text = tostring(playerCfg.nowText or "Now playing") .. ": " .. tostring(name)
+			else
+				nowPlaying.Text = tostring(playerCfg.idleText or "Now playing: -")
+			end
+		end
+
+		setTime = function(pos, dur)
+			local function fmt(s)
+				s = tonumber(s) or 0
+				if s < 0 then s = 0 end
+				return string.format("%d:%02d", math.floor(s / 60), math.floor(s % 60))
+			end
+			time.Text = fmt(pos) .. " / " .. fmt(dur)
+		end
+
+		setProgress = function(scale)
+			scale = math.clamp(tonumber(scale) or 0, 0, 1)
+			pfill.Size = UDim2.new(scale, 0, 1, 0)
+			pknob.Position = UDim2.new(scale, 0, 0.5, 0)
+		end
+	end
+
+	-- ---------- fila de 5 controles (al pie del footer) ----------
+	local setPaused = function() end
+	if controlsCfg then
+		local btnSize = tonumber(controlsCfg.buttonSize) or 34
+		local row = Create("Frame", {
+			Name = "PlaybackControls",
+			Size = UDim2.new(1, -16, 0, btnSize),
+			Position = UDim2.new(0, 8, 0, topInset + 100),
+			BackgroundTransparency = 1,
+			Parent = footer,
+		})
+		Create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, tonumber(controlsCfg.gap) or 8),
+			Parent = row,
+		})
+
+		local function controlBtn(name, glyph)
+			local b = Create("TextButton", {
+				Name = name,
+				Size = UDim2.new(0, btnSize, 0, btnSize),
+				BackgroundColor3 = COLOR.ROW,
+				BackgroundTransparency = 0.15,
+				Text = tostring(glyph or ""),
+				TextColor3 = COLOR.TEXT,
+				FontFace = FONT_BOLD,
+				TextSize = tonumber(controlsCfg.textSize) or 13,
+				AutoButtonColor = false,
+				Parent = row,
+			})
+			Round(9, b)
+			bindRowHover(b, function()
+				return { base = b.BackgroundColor3, hover = COLOR.ROW_HOVER, press = COLOR.ROW_PRESS }
+			end)
+			return b
+		end
+
+		local prevBtn = controlBtn("PrevBtn", controlsCfg.prevGlyph or "\u{23EE}")
+		local pauseBtn = controlBtn("PauseBtn", controlsCfg.pauseGlyph or "\u{25AE}\u{25AE}")
+		pauseBtn.TextSize = tonumber(controlsCfg.pauseTextSize) or 10
+		local nextBtn = controlBtn("NextBtn", controlsCfg.nextGlyph or "\u{23ED}")
+		local reverseBtn = controlBtn("ReverseBtn", controlsCfg.reverseGlyph or "\u{21C4}")
+		local resetSpeedBtn = controlBtn("ResetSpeedBtn", controlsCfg.resetGlyph or "\u{21BA}")
+
+		reversePaints[#reversePaints + 1] = function(r)
+			reverseBtn.BackgroundColor3 = r and COLOR.DANGER or COLOR.ROW
+		end
+
+		prevBtn.MouseButton1Click:Connect(function()
+			if controlsCfg.onPrev then controlsCfg.onPrev() end
+		end)
+		pauseBtn.MouseButton1Click:Connect(function()
+			if controlsCfg.onPause then controlsCfg.onPause() end
+		end)
+		nextBtn.MouseButton1Click:Connect(function()
+			if controlsCfg.onNext then controlsCfg.onNext() end
+		end)
+		local function toggleReverse()
+			isReversed = not isReversed
+			updateAccent()
+			if opts.onReverseChanged then opts.onReverseChanged(isReversed) end
+		end
+		local function resetSpeed()
+			if controlsCfg.onResetSpeed then
+				controlsCfg.onResetSpeed()
+			else
+				setSpeed(opts.resetSpeed or opts.defaultSpeed or 5, true)
+			end
+		end
+
+		reverseBtn.MouseButton1Click:Connect(toggleReverse)
+		resetSpeedBtn.MouseButton1Click:Connect(resetSpeed)
+
+		-- Alias invisibles con los nombres clasicos ("Reverse"/"Reset")
+		-- para que los scripts y pruebas que buscaban esos botones sigan
+		-- funcionando sin duplicar controles a la vista.
+		if controlsCfg.legacyAliases then
+			local function legacyAlias(parent, name, callback)
+				local alias = Create("TextButton", {
+					Name = name,
+					Size = UDim2.new(0, 0, 0, 0),
+					BackgroundTransparency = 1,
+					Text = "",
+					Visible = false,
+					AutoButtonColor = false,
+					ZIndex = 20,
+					Parent = parent,
+				})
+				alias.MouseButton1Click:Connect(callback)
+				return alias
+			end
+			legacyAlias(reverseBtn, "Reverse", toggleReverse)
+			legacyAlias(resetSpeedBtn, "Reset", resetSpeed)
+		end
+
+		setPaused = function(paused)
+			pauseBtn.Text = paused
+				and (controlsCfg.playGlyph or "\u{25B6}")
+				or (controlsCfg.pauseGlyph or "\u{25AE}\u{25AE}")
 		end
 	end
 
@@ -3716,7 +4245,214 @@ function Window:CreateSpeedFooter(opts)
 			if fire and opts.onReverseChanged then opts.onReverseChanged(isReversed) end
 		end,
 		IsReversed = function() return isReversed end,
+		SetPaused = setPaused,
+		SetNowPlaying = setNowPlaying,
+		SetTime = setTime,
+		SetProgress = setProgress,
 	}
+end
+
+function Window:OpenKfDialog(opts)
+	opts = opts or {}
+	if self.destroyed then return nil end
+	self:_closeDropdown(true)
+	if self._kfDialog then self._kfDialog:Close() end
+
+	local overlay = Create("TextButton", {
+		Name = "KfDialogOverlay",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundTransparency = 0.45,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 60,
+		Parent = self.MainFrame,
+	})
+	Round(CORNER_RADIUS, overlay)
+
+	local panel = Create("Frame", {
+		Name = "KfDialog",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.new(1, -28, 0, 264),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		BackgroundColor3 = COLOR.FIELD,
+		BackgroundTransparency = 0.02,
+		ZIndex = 61,
+		Parent = overlay,
+	})
+	Round(14, panel)
+	Create("UIStroke", {
+		Name = "DialogStroke",
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = COLOR.BORDER,
+		Thickness = 1,
+		Transparency = 0.35,
+		Parent = panel,
+	})
+
+	Create("TextLabel", {
+		Name = "DialogTitle",
+		Size = UDim2.new(1, -24, 0, 18),
+		Position = UDim2.new(0, 12, 0, 12),
+		BackgroundTransparency = 1,
+		Text = tostring(opts.title or "Add Custom KF"),
+		TextColor3 = COLOR.TEXT,
+		FontFace = FONT_BOLD,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 62,
+		Parent = panel,
+	})
+
+	Create("TextLabel", {
+		Name = "DialogSubtitle",
+		Size = UDim2.new(1, -24, 0, 14),
+		Position = UDim2.new(0, 12, 0, 32),
+		BackgroundTransparency = 1,
+		Text = tostring(opts.subtitle or "Name it and paste the keyframe Lua code."),
+		TextColor3 = COLOR.TEXT_DIM,
+		FontFace = FONT_MED,
+		TextSize = 9,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 62,
+		Parent = panel,
+	})
+
+	local nameFrame = Create("Frame", {
+		Name = "NameFrame",
+		Size = UDim2.new(1, -24, 0, 30),
+		Position = UDim2.new(0, 12, 0, 52),
+		BackgroundColor3 = COLOR.ROW,
+		BackgroundTransparency = 0.15,
+		ZIndex = 62,
+		Parent = panel,
+	})
+	Round(8, nameFrame)
+	local nameBox = Create("TextBox", {
+		Name = "NameBox",
+		Size = UDim2.new(1, -20, 1, 0),
+		Position = UDim2.new(0, 10, 0, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		PlaceholderText = tostring(opts.namePlaceholder or "Animation name..."),
+		PlaceholderColor3 = COLOR.TEXT_DIM,
+		TextColor3 = COLOR.TEXT,
+		FontFace = FONT_MED,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ClearTextOnFocus = false,
+		ZIndex = 63,
+		Parent = nameFrame,
+	})
+
+	local codeFrame = Create("Frame", {
+		Name = "CodeFrame",
+		Size = UDim2.new(1, -24, 0, 112),
+		Position = UDim2.new(0, 12, 0, 90),
+		BackgroundColor3 = COLOR.ROW,
+		BackgroundTransparency = 0.15,
+		ZIndex = 62,
+		Parent = panel,
+	})
+	Round(8, codeFrame)
+	local codeBox = Create("TextBox", {
+		Name = "CodeBox",
+		Size = UDim2.new(1, -16, 1, -10),
+		Position = UDim2.new(0, 8, 0, 5),
+		BackgroundTransparency = 1,
+		Text = "",
+		PlaceholderText = tostring(opts.codePlaceholder or "Paste the raw keyframe Lua table here..."),
+		PlaceholderColor3 = COLOR.TEXT_DIM,
+		TextColor3 = COLOR.GREEN,
+		FontFace = FONT_CODE,
+		TextSize = 10,
+		MultiLine = true,
+		TextWrapped = true,
+		ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 63,
+		Parent = codeFrame,
+	})
+
+	local errorLabel = Create("TextLabel", {
+		Name = "DialogError",
+		Size = UDim2.new(1, -24, 0, 14),
+		Position = UDim2.new(0, 12, 0, 206),
+		BackgroundTransparency = 1,
+		Text = "",
+		TextColor3 = COLOR.DANGER,
+		FontFace = FONT_MED,
+		TextSize = 9,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 62,
+		Parent = panel,
+	})
+
+	local function dialogButton(name, text, x, width, color, textColor)
+		local b = Create("TextButton", {
+			Name = name,
+			Size = UDim2.new(0, width, 0, 30),
+			Position = UDim2.new(0, x, 0, 224),
+			BackgroundColor3 = color,
+			BackgroundTransparency = 0.15,
+			Text = text,
+			TextColor3 = textColor,
+			FontFace = FONT_BOLD,
+			TextSize = 10,
+			AutoButtonColor = false,
+			ZIndex = 62,
+			Parent = panel,
+		})
+		Round(8, b)
+		bindRowHover(b, function()
+			return { base = color, hover = COLOR.ROW_HOVER, press = COLOR.ROW_PRESS }
+		end)
+		return b
+	end
+
+	local cancelBtn = dialogButton("DialogCancel", "Cancel", 12, 108, COLOR.ROW, COLOR.TEXT)
+	local saveBtn = dialogButton("DialogSave", "Save", 126, 114, COLOR.GREEN, COLOR.TEXT)
+
+	local handle
+	local function close()
+		if self._kfDialog == handle then self._kfDialog = nil end
+		if overlay.Parent then overlay:Destroy() end
+	end
+
+	local function submit()
+		local name = nameBox.Text
+		local code = codeBox.Text
+		if type(code) ~= "string" or code == "" then
+			errorLabel.Text = "Paste the keyframe code first."
+			return
+		end
+		local ok, err = true, nil
+		if opts.onSave then ok, err = opts.onSave(name, code) end
+		if ok == false then
+			errorLabel.Text = tostring(err or "Could not save the custom KF.")
+			return
+		end
+		close()
+	end
+
+	cancelBtn.MouseButton1Click:Connect(function()
+		close()
+		if opts.onCancel then opts.onCancel() end
+	end)
+	saveBtn.MouseButton1Click:Connect(submit)
+
+	handle = {
+		Close = close,
+		Frame = panel,
+		NameBox = nameBox,
+		CodeBox = codeBox,
+		Submit = submit,
+	}
+	self._kfDialog = handle
+	return handle
 end
 
 function Window:AddSection(o) return self._defaultPage:AddSection(o) end
@@ -3917,8 +4653,8 @@ function FlowLib:CreateWindow(opts)
 	-- (RR.BindPrompt; aqui KeyPrompt para no romper el nombre antiguo)
 	local KeyPrompt = Create("TextLabel", {
 		Name = "KeyPrompt",
-		Size = UDim2.new(1, -28, 0, 18),
-		Position = UDim2.new(0, 14, 0, HEADER_H + 8),
+		Size = UDim2.new(1, -145, 0, 26),
+		Position = UDim2.new(0, 14, 0, 14),
 		BackgroundColor3 = COLOR.FIELD,
 		BackgroundTransparency = 1,
 		Text = "",
@@ -3986,8 +4722,8 @@ function FlowLib:CreateWindow(opts)
 
 	local Title = Create("TextLabel", {
 		Name = "Title",
-		Size = UDim2.new(1, -90, 0, HEADER_H),
-		Position = UDim2.new(0, 14, 0, 0),
+		Size = UDim2.new(1, -90, 0, 26),
+		Position = UDim2.new(0, 14, 0, 14),
 		BackgroundTransparency = 1,
 		Text = title,
 		TextColor3 = COLOR.TEXT,
@@ -4005,7 +4741,8 @@ function FlowLib:CreateWindow(opts)
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
-		Size = UDim2.new(1, -90, 0, HEADER_H),
+		Size = UDim2.new(1, -90, 0, 26),
+		Position = UDim2.new(0, 0, 0, 14),
 		ZIndex = 13,
 		Active = true,
 		Parent = Body,
@@ -4017,7 +4754,7 @@ function FlowLib:CreateWindow(opts)
 			Name = name,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Size = UDim2.new(0, 26, 0, 26),
-			Position = UDim2.new(1, posX, 0, HEADER_H / 2),
+			Position = UDim2.new(1, posX, 0, HEADER_CONTENT_Y),
 			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 			BackgroundTransparency = 0.92,
 			Text = "",
