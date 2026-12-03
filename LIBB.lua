@@ -118,7 +118,12 @@ local HEADER_H            = 48
 -- centro vertical de los controles del header (titulo, minimizar,
 -- cerrar y switch). La barra de arrastre vive arriba (y=5..10): este
 -- offset deja unos pixeles de aire para que no la toque.
-local HEADER_CONTENT_Y    = 27
+-- MAX = ventana expandida: el contenido baja un poco para dejar aire
+--       a la barra de arrastre, que ahi esta dentro del header.
+-- MIN = ventana minimizada: el contenido sube un poco, ya que la
+--       barra de arrastre sale hacia arriba (DRAG_BAR_OUT).
+local HEADER_CONTENT_Y_MAX = 30
+local HEADER_CONTENT_Y_MIN = 21
 local SAFE_TEXT_LIMIT     = 90000
 -- estilo por defecto de los apartados cuadrados (Library/States/Toy...)
 local TAB_SQUARE = {
@@ -2783,6 +2788,26 @@ function Window:SetTitle(text)
 	self.Title.Text = tostring(text)
 end
 
+-- Mueve el contenido del header (titulo, area de arrastre, botones de
+-- minimizar/cerrar y switch) hasta la altura Y indicada, con tween.
+-- targetY es el centro vertical del contenido; los elementos anclados
+-- por su centro (botones/switch) lo usan tal cual y los que anclan su
+-- esquina superior izquierda (titulo/dragArea) le restan la mitad de
+-- su altura (26 / 2 = 13).
+function Window:_shiftHeaderContent(targetY, info)
+	local function move(obj, centered)
+		if not obj then return end
+		local p = obj.Position
+		local y = centered and targetY or (targetY - 13)
+		TweenService:Create(obj, info, { Position = UDim2.new(p.X.Scale, p.X.Offset, 0, y) }):Play()
+	end
+	move(self.Title, false)
+	move(self.DragArea, false)
+	move(self.MinimizeBtn, true)
+	move(self.CloseBtn, true)
+	move(self.HeaderSwitch, true)
+end
+
 function Window:ToggleMinimize()
 	if self.destroyed or not self.visible then return end
 	self:_closeDropdown()
@@ -2794,6 +2819,9 @@ function Window:ToggleMinimize()
 
 	self.minimized = not self.minimized
 	local info = TweenInfo.new(FAST, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
+	-- el contenido del header sube al minimizar y baja al maximizar
+	self:_shiftHeaderContent(self.minimized and HEADER_CONTENT_Y_MIN or HEADER_CONTENT_Y_MAX, info)
 
 	if self.minimized then
 		self.MinIcon.Text = "+"
@@ -3485,7 +3513,7 @@ function Window:AddHeaderToggle(opts)
 		Name = "HeaderSwitch",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.new(0, 44, 0, 22),
-		Position = UDim2.new(1, -104, 0, HEADER_CONTENT_Y),
+		Position = UDim2.new(1, -104, 0, self.minimized and HEADER_CONTENT_Y_MIN or HEADER_CONTENT_Y_MAX),
 		BackgroundColor3 = value and COLOR.GREEN or Color3.fromRGB(60, 60, 60),
 		AutoButtonColor = false,
 		Text = "",
@@ -3493,6 +3521,7 @@ function Window:AddHeaderToggle(opts)
 		Parent = self.Body,
 	})
 	Round(11, switch)
+	self.HeaderSwitch = switch
 
 	Create("UIShadow", {
 		Name = "SwitchShadow",
@@ -4723,7 +4752,7 @@ function FlowLib:CreateWindow(opts)
 	local Title = Create("TextLabel", {
 		Name = "Title",
 		Size = UDim2.new(1, -90, 0, 26),
-		Position = UDim2.new(0, 14, 0, 14),
+		Position = UDim2.new(0, 14, 0, HEADER_CONTENT_Y_MAX - 13),
 		BackgroundTransparency = 1,
 		Text = title,
 		TextColor3 = COLOR.TEXT,
@@ -4742,7 +4771,7 @@ function FlowLib:CreateWindow(opts)
 		Text = "",
 		AutoButtonColor = false,
 		Size = UDim2.new(1, -90, 0, 26),
-		Position = UDim2.new(0, 0, 0, 14),
+		Position = UDim2.new(0, 0, 0, HEADER_CONTENT_Y_MAX - 13),
 		ZIndex = 13,
 		Active = true,
 		Parent = Body,
@@ -4754,7 +4783,7 @@ function FlowLib:CreateWindow(opts)
 			Name = name,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Size = UDim2.new(0, 26, 0, 26),
-			Position = UDim2.new(1, posX, 0, HEADER_CONTENT_Y),
+			Position = UDim2.new(1, posX, 0, HEADER_CONTENT_Y_MAX),
 			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 			BackgroundTransparency = 0.92,
 			Text = "",
