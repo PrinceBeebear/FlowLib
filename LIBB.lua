@@ -115,6 +115,15 @@ local DROP_CLOSE          = 0.22
 local DROP_ROW_FADE       = 0.22
 local DROP_STAGGER        = 0.035
 local HEADER_H            = 48
+-- alto de la ventana cuando esta minimizada (solo la barra del
+-- titulo). Es mas bajo que HEADER_H para que la pildora no se vea
+-- tan alta; subelo/bajalo a gusto.
+local MINIMIZED_H         = 40
+-- guardado al borde de la pantalla (ver _dockSet): separacion entre
+-- las baritas escondidas y el tanto por uno del ancho que dispara
+-- el guardado al soltar
+local DOCK_GAP            = 6
+local DOCK_EDGE           = 0.25
 -- centro vertical de los controles del header (titulo, minimizar,
 -- cerrar y switch). La barra de arrastre vive arriba (y=5..10): este
 -- offset deja unos pixeles de aire para que no la toque.
@@ -123,7 +132,8 @@ local HEADER_H            = 48
 -- MIN = ventana minimizada: el contenido sube un poco, ya que la
 --       barra de arrastre sale hacia arriba (DRAG_BAR_OUT).
 local HEADER_CONTENT_Y_MAX = 30
-local HEADER_CONTENT_Y_MIN = 21
+-- centrado exacto de la pildora de 40px (40 / 2)
+local HEADER_CONTENT_Y_MIN = 20
 local SAFE_TEXT_LIMIT     = 90000
 -- estilo por defecto de los apartados cuadrados (Library/States/Toy...)
 local TAB_SQUARE = {
@@ -2804,7 +2814,6 @@ function Window:_shiftHeaderContent(targetY, info)
 	move(self.Title, false)
 	move(self.DragArea, false)
 	move(self.MinimizeBtn, true)
-	move(self.CloseBtn, true)
 	move(self.HeaderSwitch, true)
 end
 
@@ -2834,6 +2843,11 @@ function Window:ToggleMinimize()
 	else
 		self.MinIcon.Text = "-"
 		if self.Grip then self.Grip.Visible = true end
+		-- maximizar: sacarla del guardado y volver a la pantalla
+		if self._dockSide then
+			self:_undock(true)
+			self:_snapToScreen()
+		end
 		local t = TweenService:Create(self.MainFrame, info, { Size = self.fullSize })
 		t:Play()
 		if self.DragBar then
@@ -2850,6 +2864,7 @@ end
 function Window:Destroy()
 	if self.destroyed then return end
 
+	self:_undock(false)
 	if self.onClose then pcall(self.onClose) end
 	self:_closeDropdown(true)
 	if self._kfDialog then self._kfDialog:Close() end
@@ -2875,10 +2890,123 @@ function Window:Close()
 	self:Destroy()
 end
 
-function Window:_clampPosition(x, y)
+-- ── guardado al borde de la pantalla ────────────────────────────
+-- Con la ventana minimizada, arrastrarla hasta el borde derecho o
+-- izquierdo la esconde dejando solo la mitad de la barra visible.
+-- Las ventanas escondidas se acumulan en columna (sin encimarse)
+-- en el lado en el que esten. El registro vive en _G porque cada
+-- script carga su propia copia de la lib y todas tienen que verse.
+local function dockRegistry()
+	local reg = _G.FlowLibDock
+	if type(reg) ~= "table" then
+		reg = { left = {}, right = {} }
+		_G.FlowLibDock = reg
+	end
+	if type(reg.left) ~= "table" then reg.left = {} end
+	if type(reg.right) ~= "table" then reg.right = {} end
+	return reg
+end
+
+-- recoloca en columna todas las ventanas escondidas de un lado: la
+-- de arriba se queda donde se solto y las demas se acumulan debajo
+function Window:_layoutDock(side)
+	local reg = dockRegistry()
+	local list = reg[side]
+	if not list then return end
+
+	-- descartar ventanas ya destruidas
+	for i = #list, 1, -1 do
+		local w = list[i]
+		if w.destroyed or not w.ScreenGui or not w.ScreenGui.Parent then
+			table.remove(list, i)
+		end
+	end
+	if #list == 0 then return end
+
+	local screen = absSize(self.ScreenGui)
+	table.sort(list, function(a, b)
+		return a.MainFrame.Position.Y.Offset < b.MainFrame.Position.Y.Offset
+	end)
+
+	local y = list[1].MainFrame.Position.Y.Offset
+	local total = #list * MINIMIZED_H + (#list - 1) * DOCK_GAP
+	if y + total > screen.Y - 4 then y = screen.Y - total end
+	if y < 4 then y = 4 end
+
+	local cx = (side == "right") and screen.X or 0
+	for i = 1, #list do
+		local w = list[i]
+		local target = UDim2.new(0, cx, 0, y + (i - 1) * (MINIMIZED_H + DOCK_GAP))
+		local p = w.MainFrame.Position
+		if p.X.Offset == target.X.Offset and p.Y.Offset == target.Y.Offset then
+			w.MainFrame.Position = target
+		else
+			if w._dragTween then
+				pcall(function() w._dragTween:Cancel() end)
+				w._dragTween = nil
+			end
+			w._dragTween = Tween(w.MainFrame, { Position = target }, 0.3, Enum.EasingStyle.Quart)
+		end
+	end
+end
+
+-- mete la ventana en el registro de un lado y recoloca ese lado
+function Window:_dockSet(side)
+	local reg = dockRegistry()
+	if self._dockSide and self._dockSide ~= side then
+		self:_undock(false)
+	end
+	local list = reg[side]
+	for i = #list, 1, -1 do
+		if list[i] == self then table.remove(list, i) end
+	end
+	list[#list + 1] = self
+	self._dockSide = side
+	self:_layoutDock(side)
+end
+
+-- saca la ventana del guardado (relayout recoloca a las demas)
+function Window:_undock(relayout)
+	local side = self._dockSide
+	if not side then return end
+	self._dockSide = nil
+	local list = dockRegistry()[side]
+	for i = #list, 1, -1 do
+		if list[i] == self then table.remove(list, i) end
+	end
+	if relayout and #list > 0 then
+		self:_layoutDock(side)
+	end
+end
+
+-- vuelve a meter la ventana completa en pantalla; se usa al
+-- maximizar una ventana que estaba escondida (crece desde el
+-- centro, asi que se clampa con el tamano expandido)
+function Window:_snapToScreen()
+	local screen = absSize(self.ScreenGui)
+	local p = self.MainFrame.Position
+	local cx = (p.X.Scale * screen.X) + p.X.Offset
+	local cy = (p.Y.Scale * screen.Y) + p.Y.Offset
+	local fw, fh = self.fullSize.X.Offset, self.fullSize.Y.Offset
+	local x = math.clamp(cx, fw / 2, math.max(fw / 2, screen.X - fw / 2))
+	local y = math.clamp(cy, 0, math.max(0, screen.Y - fh))
+	if self._dragTween then
+		pcall(function() self._dragTween:Cancel() end)
+		self._dragTween = nil
+	end
+	self._dragTween = Tween(self.MainFrame, { Position = UDim2.new(0, x, 0, y) }, 0.3, Enum.EasingStyle.Quart)
+end
+
+function Window:_clampPosition(x, y, halfOK)
 	local screen = absSize(self.ScreenGui)
 	local frame = absSize(self.MainFrame)
-	local minX, maxX = frame.X / 2, screen.X - (frame.X / 2)
+	local minX, maxX
+	if halfOK then
+		-- minimizada: se puede dejar media barra fuera de la pantalla
+		minX, maxX = 0, screen.X
+	else
+		minX, maxX = frame.X / 2, screen.X - (frame.X / 2)
+	end
 	local minY, maxY = 0, screen.Y - frame.Y
 	if minX > maxX then minX, maxX = maxX, minX end
 	if minY > maxY then minY, maxY = maxY, minY end
@@ -2926,7 +3054,8 @@ function Window:_dragMove(input)
 	local delta = Vector2.new(input.Position.X - self._dragStart.X, input.Position.Y - self._dragStart.Y)
 	self._dragTarget = self:_clampPosition(
 		self._dragStartPos.X.Offset + delta.X,
-		self._dragStartPos.Y.Offset + delta.Y
+		self._dragStartPos.Y.Offset + delta.Y,
+		self.minimized
 	)
 end
 
@@ -2941,7 +3070,7 @@ function Window:_flushPending()
 		self.MainFrame.Position = t.position
 		self.MainFrame.Size = t.size
 		self.fullSize = t.size
-		self.minSize = UDim2.new(0, t.size.X.Offset, 0, HEADER_H)
+		self.minSize = UDim2.new(0, t.size.X.Offset, 0, MINIMIZED_H)
 	end
 end
 
@@ -2950,6 +3079,25 @@ function Window:_dragEnd()
 	local screen = absSize(self.ScreenGui)
 	local curX = (self.MainFrame.Position.X.Scale * screen.X) + self.MainFrame.Position.X.Offset
 	local curY = (self.MainFrame.Position.Y.Scale * screen.Y) + self.MainFrame.Position.Y.Offset
+
+	-- minimizada: soltarla pegada al borde la guarda (media barra
+	-- fuera de la pantalla) y soltarla lejos del borde la saca
+	if self.minimized then
+		local frame = absSize(self.MainFrame)
+		local thr = frame.X * DOCK_EDGE
+		local side
+		if curX >= screen.X - thr then
+			side = "right"
+		elseif curX <= thr then
+			side = "left"
+		end
+		if side then
+			self:_dockSet(side)
+			return
+		end
+		self:_undock(true)
+	end
+
 	local mult = 1.8
 	local safe = self:_clampPosition(
 		curX + (self._dragVelocity.X * mult),
@@ -4523,11 +4671,11 @@ local function calcSizes(opts)
 	if isSmall then
 		local w = math.clamp(math.floor(ow or (vp.X * 0.6)), 200, 240)
 		local h = math.clamp(math.floor(oh or (vp.Y * 0.85)), 280, 420)
-		return UDim2.new(0, w, 0, h), UDim2.new(0, w, 0, HEADER_H)
+		return UDim2.new(0, w, 0, h), UDim2.new(0, w, 0, MINIMIZED_H)
 	end
 	local w = math.floor(ow or 270)
 	local h = math.floor(oh or 480)
-	return UDim2.new(0, w, 0, h), UDim2.new(0, w, 0, HEADER_H)
+	return UDim2.new(0, w, 0, h), UDim2.new(0, w, 0, MINIMIZED_H)
 end
 
 function FlowLib:CreateWindow(opts)
@@ -4572,7 +4720,10 @@ function FlowLib:CreateWindow(opts)
 		UIBind = toKeyCode(opts.keybind),
 	}, Window)
 
-	local minRW, minRH = 180, 160
+	-- minimo de redimensionado: por debajo del tamano por defecto
+	-- para que siempre se pueda achicar (no hay maximo salvo que se
+	-- pase opts.maxSize)
+	local minRW, minRH = 160, 110
 	if type(opts.minSize) == "table" then
 		minRW = math.max(24, tonumber(opts.minSize[1]) or 180)
 		minRH = math.max(24, tonumber(opts.minSize[2]) or 160)
@@ -4751,7 +4902,7 @@ function FlowLib:CreateWindow(opts)
 
 	local Title = Create("TextLabel", {
 		Name = "Title",
-		Size = UDim2.new(1, -90, 0, 26),
+		Size = UDim2.new(1, -55, 0, 26),
 		Position = UDim2.new(0, 14, 0, HEADER_CONTENT_Y_MAX - 13),
 		BackgroundTransparency = 1,
 		Text = title,
@@ -4770,7 +4921,7 @@ function FlowLib:CreateWindow(opts)
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
-		Size = UDim2.new(1, -90, 0, 26),
+		Size = UDim2.new(1, -55, 0, 26),
 		Position = UDim2.new(0, 0, 0, HEADER_CONTENT_Y_MAX - 13),
 		ZIndex = 13,
 		Active = true,
@@ -4807,12 +4958,11 @@ function FlowLib:CreateWindow(opts)
 		return btn, icon
 	end
 
-	local MinimizeBtn, MinIcon = createWindowButton("MinimizeBtn", "-", -60)
-	local CloseBtn, CloseIcon = createWindowButton("CloseBtn", "X", -25)
+	-- sin boton X: la ventana no se cierra desde la UI, solo se
+	-- minimiza y se esconde arrastrandola al borde de la pantalla
+	local MinimizeBtn, MinIcon = createWindowButton("MinimizeBtn", "-", -25)
 	win.MinimizeBtn = MinimizeBtn
 	win.MinIcon = MinIcon
-	win.CloseBtn = CloseBtn
-	win.CloseIcon = CloseIcon
 
 	local Grip = Create("ImageLabel", {
 		Name = "ResizeGrip",
@@ -4990,9 +5140,6 @@ function FlowLib:CreateWindow(opts)
 
 	MinimizeBtn.MouseButton1Click:Connect(function()
 		win:ToggleMinimize()
-	end)
-	CloseBtn.MouseButton1Click:Connect(function()
-		win:Destroy()
 	end)
 
 	-- bind de la UI: muestra/oculta la ventana (opts.keybind)
