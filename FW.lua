@@ -164,7 +164,7 @@ local SLIDER_KNOB_PRESS_W, SLIDER_KNOB_PRESS_H = 26, 16
 local FAST = TweenInfo.new(0.15, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 local MED = TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local RESIZE = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+-- (el redimension al minimizar usa MIN_T, en la PARTE 2)
 local SLIDE = TweenInfo.new(0.05, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
 
 local MOUSE1 = Enum.UserInputType.MouseButton1
@@ -377,7 +377,9 @@ local function makeToggle(bus, parent, opts, order)
 	round(10, row)
 	hairline(row, 0.9)
 
-	local label = create("TextLabel", {
+	-- el label no se usa por codigo (solo se dibuja): _ para
+	-- que el analizador no lo marque como variable sin usar
+	local _label = create("TextLabel", {
 		Name = "Label",
 		Position = UDim2.fromOffset(12, 0),
 		-- el texto termina 12 px antes del switch (no lo pisa)
