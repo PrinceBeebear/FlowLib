@@ -60,13 +60,11 @@ local BG_GRADIENT = ColorSequence.new({
 	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(19, 19, 19)),
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(12, 12, 12)),
 })
--- rim: contorno SOLO abajo de la ventana (arriba invisible; en
--- el canto inferior y sus 2 esquinas se ve un blanco tenue)
-local RIM_COLOR = ColorSequence.new(Color3.fromRGB(220, 220, 220))
+-- rim: luz que baja por el canto (139 -> 42, transparencia .36-.46)
+local RIM_COLOR = ColorSequence.new(Color3.fromRGB(139, 139, 139), Color3.fromRGB(42, 42, 42))
 local RIM_TRANSPARENCY = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 1),
-	NumberSequenceKeypoint.new(0.65, 1),
-	NumberSequenceKeypoint.new(1, 0),
+	NumberSequenceKeypoint.new(0, 0.36),
+	NumberSequenceKeypoint.new(1, 0.46),
 })
 
 -- Tipografia: BuilderSans si existe (estilo Roblox actual), si no Gotham.
@@ -93,18 +91,12 @@ local TAB_W, TAB_H = 80, 46
 local TAB_GAP = 8
 local TAB_PAD = 8
 local TAB_STRIP_H = TAB_H + TAB_PAD * 2
--- fondo por defecto: negro solido un 2% mas claro (rgb 5,5,5)
-local TAB_BG = Color3.fromRGB(5, 5, 5)
-local TAB_BG_HOVER = Color3.fromRGB(14, 14, 14)
-local TAB_BG_ACTIVE = Color3.fromRGB(36, 36, 36)
 
--- Barra de arrastre: FUERA de la ventana (colgando debajo del
--- borde inferior), tamano fijo 72x4; al pasarle el cursor solo
--- se ensancha un poco (a 80), sin cambiar de color.
-local DRAG_W, DRAG_H = 72, 4
-local DRAG_W_HOVER = 80
+-- Barra de arrastre (arriba al centro): tamano FIJO, como en
+-- LIBB; solo se ilumina al pasarle el cursor (no crece).
+local DRAG_W, DRAG_H = 72, 5
 local DRAG_TRANS = 0.6        -- reposo
-local DRAG_GAP = 12           -- hueco bajo el borde inferior
+local DRAG_TRANS_HOVER = 0.3  -- al pasarle el cursor
 
 -- Toggle (mismas medidas que LIBB: switch 56x26, perilla 32x20;
 -- al presionar la perilla se oculta y solo queda su contorno)
@@ -1078,9 +1070,6 @@ function FlowLib:Create(opts)
 
 	local function clampCenter(cx, cy)
 		local vs = getViewport()
-		if vs.X <= 0 or vs.Y <= 0 then
-			return cx, cy
-		end
 		local asz = shell.AbsoluteSize
 		local hw = asz.X * 0.5
 		local hh = asz.Y * 0.5
@@ -1089,37 +1078,25 @@ function FlowLib:Create(opts)
 		elseif cx > vs.X - hw then
 			cx = vs.X - hw
 		end
-		-- la ralla cuelga DRAG_GAP + DRAG_H bajo el borde: se
-		-- reserva ese hueco para que no se corte contra el
-		-- borde inferior de la pantalla
-		local over = 0
-		if not minimized then
-			over = DRAG_GAP + DRAG_H
-		end
 		if cy < hh then
 			cy = hh
-		elseif cy > vs.Y - hh - over then
-			cy = vs.Y - hh - over
+		elseif cy > vs.Y - hh then
+			cy = vs.Y - hh
 		end
 		return cx, cy
 	end
 
-	-- El arrastre NO reescribe Position al empezar: se captura la
-	-- posicion actual (escala + offset) y luego se aplican deltas
-	-- en pixeles al componente Offset. Asi es imposible que la
-	-- ventana salte al agarrarla (antes se convertia a offset
-	-- absoluto leyendo AbsolutePosition, que puede llegar
-	-- desfasada y movia la ventana hacia arriba).
 	local function beginDrag(input)
 		if dragState then
 			return
 		end
-		dragState = {
-			mx = input.Position.X,
-			my = input.Position.Y,
-			pos = shell.Position,
-			moved = false,
-		}
+		local abs = shell.AbsolutePosition
+		local asz = shell.AbsoluteSize
+		local cx = abs.X + asz.X * 0.5
+		local cy = abs.Y + asz.Y * 0.5
+		-- pasa a coordenadas absolutas para moverla libremente
+		shell.Position = UDim2.fromOffset(cx, cy)
+		dragState = { cx = cx, cy = cy, mx = input.Position.X, my = input.Position.Y, moved = false }
 	end
 
 	local function moveDrag(input)
@@ -1136,22 +1113,8 @@ function FlowLib:Create(opts)
 				return
 			end
 		end
-		st.mx = input.Position.X
-		st.my = input.Position.Y
-		-- delta 1:1 en pixeles sobre el componente Offset (la
-		-- escala no se toca): sin lecturas absolutas, sin saltos
-		local nx = st.pos.X.Offset + dx
-		local ny = st.pos.Y.Offset + dy
-		local vs = getViewport()
-		if vs.X > 0 and vs.Y > 0 then
-			-- centro en pixeles = escala * pantalla + offset
-			local cx = st.pos.X.Scale * vs.X + nx
-			local cy = st.pos.Y.Scale * vs.Y + ny
-			cx, cy = clampCenter(cx, cy)
-			nx = cx - st.pos.X.Scale * vs.X
-			ny = cy - st.pos.Y.Scale * vs.Y
-		end
-		shell.Position = UDim2.new(st.pos.X.Scale, nx, st.pos.Y.Scale, ny)
+		local nx, ny = clampCenter(st.cx + dx, st.cy + dy)
+		shell.Position = UDim2.fromOffset(nx, ny)
 	end
 
 	bus:addDrag(moveDrag)
@@ -1171,21 +1134,20 @@ function FlowLib:Create(opts)
 		end
 	end)
 
-	-- 2.1 · barra de arrastre: FUERA de la ventana, colgando
-	-- debajo del borde inferior y centrada (hueco de 12 px).
-	-- Tamano fijo 72x4; al pasarle el cursor solo se ensancha
-	-- un poco (a 80), sin cambiar de color.
+	-- 2.1 · barra de arrastre (arriba al centro): tamano FIJO
+	-- como en LIBB, con contorno inferior en degradado y sombra;
+	-- solo se ilumina al pasarle el cursor (no crece)
 	local dragBar = create("Frame", {
 		Name = "DragBar",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 1, DRAG_GAP),
+		Position = UDim2.new(0.5, 0, 0, 5),
 		Size = UDim2.fromOffset(DRAG_W, DRAG_H),
 		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 1, -- la trae el fade de entrada
+		BackgroundTransparency = DRAG_TRANS,
 		BorderSizePixel = 0,
 		Active = true,
 		ZIndex = 6,
-	}, shell)
+	}, window)
 	round(UDim.new(1, 0), dragBar)
 
 	local barStroke = create("UIStroke", {
@@ -1193,7 +1155,7 @@ function FlowLib:Create(opts)
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Color = WHITE,
 		Thickness = 1,
-		Transparency = 1,           -- la trae el fade de entrada
+		Transparency = 0.45,
 	}, dragBar)
 	create("UIGradient", {
 		Rotation = 90,
@@ -1209,20 +1171,21 @@ function FlowLib:Create(opts)
 		pcall(function() barShadow.ShowBehindParent = true end)
 	end
 
-	-- la ralla entra y sale con el fade de la ventana (esta
-	-- fuera del CanvasGroup, asi que se apunta a sus fades)
-	table.insert(fades, { obj = dragBar, prop = "BackgroundTransparency", base = DRAG_TRANS })
-	table.insert(fades, { obj = barStroke, prop = "Transparency", base = 0.45 })
-
 	dragBar.MouseEnter:Connect(function()
 		if minimized or closing then
 			return
 		end
-		-- solo se ensancha un poco (72 -> 80); el color no cambia
-		tween(dragBar, FAST, { Size = UDim2.fromOffset(DRAG_W_HOVER, DRAG_H) })
+		tween(dragBar, FAST, { BackgroundTransparency = DRAG_TRANS_HOVER })
+		tween(barStroke, FAST, { Transparency = 0.15 })
 	end)
 	dragBar.MouseLeave:Connect(function()
-		tween(dragBar, FAST, { Size = UDim2.fromOffset(DRAG_W, DRAG_H) })
+		if minimized then
+			tween(dragBar, FAST, { BackgroundTransparency = 1 })
+			tween(barStroke, FAST, { Transparency = 1 })
+			return
+		end
+		tween(dragBar, FAST, { BackgroundTransparency = DRAG_TRANS })
+		tween(barStroke, FAST, { Transparency = 0.45 })
 	end)
 	dragBar.InputBegan:Connect(function(input)
 		local t = input.UserInputType
@@ -1415,8 +1378,8 @@ function FlowLib:Create(opts)
 		local pill = create("TextButton", {
 			Name = "Tab",
 			Size = UDim2.fromOffset(TAB_W, TAB_H),
-			BackgroundColor3 = TAB_BG,      -- negro solido +2%
-			BackgroundTransparency = 0,
+			BackgroundColor3 = WHITE,
+			BackgroundTransparency = 0.75,
 			BorderSizePixel = 0,
 			Text = "",
 			AutoButtonColor = false,
@@ -1430,20 +1393,8 @@ function FlowLib:Create(opts)
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			Color = WHITE,
 			Thickness = 1,
-			Transparency = 0.25,
+			Transparency = 1,
 		}, pill)
-		-- contorno blanco SOLO por debajo y por las 2 esquinas
-		-- inferiores (arriba invisible): degradado sobre el stroke
-		create("UIGradient", {
-			Name = "BottomContour",
-			Rotation = 90,
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.55, 1),
-				NumberSequenceKeypoint.new(0.85, 0.45),
-				NumberSequenceKeypoint.new(1, 0),
-			}),
-		}, pillStroke)
 
 		local icon = nil
 		local iconIsImage = false
@@ -1529,23 +1480,14 @@ function FlowLib:Create(opts)
 
 		local selected = false
 		local function paint(hover)
-			-- fondo negro solido: base +2%, hover y activo un
-			-- pelin mas claros; el contorno blanco de abajo
-			-- siempre se ve (mas nitido al seleccionar)
-			local bg = TAB_BG
+			local bg = 0.75
 			if selected then
-				bg = TAB_BG_ACTIVE
+				bg = 0.55
 			elseif hover then
-				bg = TAB_BG_HOVER
+				bg = 0.65
 			end
-			tween(pill, MED, { BackgroundColor3 = bg, BackgroundTransparency = 0 })
-			local strokeT = 0.25
-			if selected then
-				strokeT = 0
-			elseif hover then
-				strokeT = 0.1
-			end
-			tween(pillStroke, MED, { Transparency = strokeT })
+			tween(pill, MED, { BackgroundTransparency = bg })
+			tween(pillStroke, MED, { Transparency = selected and 0.45 or 1 })
 			local txt = selected and 0 or (hover and 0.15 or 0.35)
 			tween(lbl, MED, { TextTransparency = txt })
 			if iconIsImage then
@@ -1681,4 +1623,3 @@ function FlowLib:Create(opts)
 end
 
 return FlowLib
-
