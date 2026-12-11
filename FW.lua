@@ -2,22 +2,25 @@
 ============================================================
  FlowLib Nueva · v1.0.0
 ============================================================
- Libreria de interfaz estilo "Liquid Glass": ventana negra
- solida, luz estatica inferior (dispara hacia arriba), sombra
- con BlurRadius (capa negra solida), apartados en pildora,
- toggle iOS 27 y slider con relleno blanco que sigue al boton.
+ Libreria de interfaz con la ventana de LIBB.lua: fondo
+ oscuro con degradado (26 -> 19 -> 12), rim de 1px que baja
+ por el canto, sombra UIShadow, sin luz interior. Los
+ controles (toggle y slider) son copia directa de LIBB:
+ switch de 56x26 con perilla de 32x20 que muestra un contorno
+ al presionar, y slider de pastilla con pista clara + relleno
+ oscuro cuya pastilla se comporta igual que la del toggle.
 
  Organizacion del archivo (por partes):
 
    PARTE 0 · Paleta, tipografia y constantes
    PARTE 1 · Helpers de creacion (Create, Round, Hairline,
-             Blur/Sombra, Luz inferior, Burbuja, Tween)
-   PARTE 2 · Ventana (FlowLib:Create): barra de arrastre,
-             cabecera (titulo / cerrar / minimizar), sombra,
-             luz y apartados
+             Blur/Sombra, Tween)
+   PARTE 2 · Ventana (FlowLib:Create): base + sombra, rim,
+             cabecera (titulo / cerrar / minimizar), barra de
+             arrastre y apartados
    PARTE 3 · Partes (grupos de elementos)
-   PARTE 4 · Elemento · Toggle (iOS 27)
-   PARTE 5 · Elemento · Slider
+   PARTE 4 · Elemento · Toggle (estilo LIBB)
+   PARTE 5 · Elemento · Slider (estilo LIBB)
    PARTE 6 · API publica
 
  La API es NUEVA (no compatible con LIBB.lua).
@@ -34,10 +37,35 @@ local UserInputService = game:GetService("UserInputService")
 ------------------------------------------------------------
 -- PARTE 0 · Paleta, tipografia y constantes
 ------------------------------------------------------------
--- Negro solido y blanco "plateado pero elegido": blanco puro.
+-- Paleta (los mismos tokens de LIBB.lua): tarjetas oscuras,
+-- perilla blanca, pista clara con relleno oscuro en el slider.
 local WHITE = Color3.fromRGB(255, 255, 255)
 local BLACK = Color3.fromRGB(0, 0, 0)
-local TEXT_DIM = Color3.fromRGB(178, 178, 186)
+local TEXT_DIM = Color3.fromRGB(175, 175, 175)
+local ROW = Color3.fromRGB(30, 30, 30)
+local ROW_HOVER = Color3.fromRGB(45, 45, 45)
+local ROW_PRESS = Color3.fromRGB(22, 22, 22)
+local ROW_ON = Color3.fromRGB(100, 100, 100)      -- fila con el toggle encendido
+local ROW_ON_HOVER = Color3.fromRGB(115, 115, 115)
+local ROW_ON_PRESS = Color3.fromRGB(85, 85, 85)
+local SWITCH_OFF = Color3.fromRGB(60, 60, 60)
+local SWITCH_ON = Color3.fromRGB(150, 150, 150)
+local BAR_TRACK = Color3.fromRGB(215, 215, 215)   -- pista del slider (clara)
+local BAR_FILL = Color3.fromRGB(38, 38, 38)       -- relleno (oscuro)
+
+-- Fondo de la ventana: BLANCO multiplicado por este degradado
+-- (rot 90) para ver la secuencia tal cual: 26 -> 19 -> 12.
+local BG_GRADIENT = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(26, 26, 26)),
+	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(19, 19, 19)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(12, 12, 12)),
+})
+-- rim: luz que baja por el canto (139 -> 42, transparencia .36-.46)
+local RIM_COLOR = ColorSequence.new(Color3.fromRGB(139, 139, 139), Color3.fromRGB(42, 42, 42))
+local RIM_TRANSPARENCY = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.36),
+	NumberSequenceKeypoint.new(1, 0.46),
+})
 
 -- Tipografia: BuilderSans si existe (estilo Roblox actual), si no Gotham.
 local FONT_BODY = Enum.Font.Gotham
@@ -51,13 +79,12 @@ do
 	if ok and f then FONT_BOLD = f end
 end
 
--- Geometria de la ventana
-local CORNER_WINDOW = 12      -- redondeo "solo un poco"
+-- Geometria de la ventana (radio 24, como LIBB)
+local CORNER_WINDOW = 24
 local HEADER_H = 44           -- alto de la cabecera
 local MIN_H = 50              -- alto con la ventana minimizada
 local WIN_W = 470
 local WIN_H = 400
-local LIGHT_H = 140           -- alto del haz de luz inferior
 
 -- Apartados (pildoras horizontales: adhesivo arriba, nombre abajo)
 local TAB_W, TAB_H = 80, 46
@@ -65,35 +92,34 @@ local TAB_GAP = 8
 local TAB_PAD = 8
 local TAB_STRIP_H = TAB_H + TAB_PAD * 2
 
--- Barra de arrastre inferior (estilo iOS 27)
-local DRAG_W, DRAG_H = 92, 5
-local DRAG_W_HOVER, DRAG_H_HOVER = 110, 7
-local DRAG_TRANS = 0.86        -- por defecto: blanco con transparencia alta
-local DRAG_TRANS_HOVER = 0.5   -- al pasarle el cursor: menos transparente
+-- Barra de arrastre (arriba al centro): tamano FIJO, como en
+-- LIBB; solo se ilumina al pasarle el cursor (no crece).
+local DRAG_W, DRAG_H = 72, 5
+local DRAG_TRANS = 0.6        -- reposo
+local DRAG_TRANS_HOVER = 0.3  -- al pasarle el cursor
 
--- Toggle iOS 27
-local ROW_TOGGLE_H = 46
-local TOGGLE_W, TOGGLE_H = 54, 30
-local TOGGLE_KNOB_W, TOGGLE_KNOB_H = 26, 24          -- un poco ancho
-local TOGGLE_KNOB_PRESS_W = 29                        -- crece al presionar
-local TOGGLE_KNOB_PRESS_H = 27
-local TOGGLE_PAD = 4
-local KNOB_X_OFF = TOGGLE_PAD + TOGGLE_KNOB_W * 0.5            -- 17
-local KNOB_X_ON = TOGGLE_W - TOGGLE_PAD - TOGGLE_KNOB_W * 0.5  -- 37
-local TRACK_OFF = 0.72   -- pista visible (apagado)
-local TRACK_ON = 0.9     -- "liquid glass": casi invisible (encendido)
+-- Toggle (mismas medidas que LIBB: switch 56x26, perilla 32x20;
+-- al presionar la perilla se oculta y solo queda su contorno)
+local ROW_TOGGLE_H = 36
+local TOGGLE_W, TOGGLE_H = 56, 26
+local TOGGLE_KNOB_W, TOGGLE_KNOB_H = 32, 20
+local TOGGLE_KNOB_PRESS_W, TOGGLE_KNOB_PRESS_H = 36, 24
+local KNOB_X_OFF, KNOB_X_ON = 19, 37
 
--- Slider
-local ROW_SLIDER_H = 58
-local SLIDER_TRACK_H = 8
-local SLIDER_KNOB_W, SLIDER_KNOB_H = 18, 16
-local SLIDER_KNOB_PRESS_W, SLIDER_KNOB_PRESS_H = 22, 20
+-- Slider (marco de 44, pista de 6 y pastilla de 20x12 que
+-- crece a 26x16 al presionar, igual que la del toggle)
+local ROW_SLIDER_H = 44
+local SLIDER_TRACK_H = 6
+local SLIDER_KNOB_W, SLIDER_KNOB_H = 20, 12
+local SLIDER_KNOB_PRESS_W, SLIDER_KNOB_PRESS_H = 26, 16
 
--- Animaciones (Quart: estilo Apple/iOS)
+-- Animaciones (Quart: estilo Apple/iOS; el slider sigue al
+-- cursor con un tween corto y lineal, como en LIBB)
 local FAST = TweenInfo.new(0.15, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 local MED = TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 local FADE = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local RESIZE = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local SLIDE = TweenInfo.new(0.05, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
 
 local MOUSE1 = Enum.UserInputType.MouseButton1
 local TOUCH = Enum.UserInputType.Touch
@@ -170,159 +196,6 @@ local function attachBlur(obj, blur, transparency, offset, color)
 		return sh
 	end
 	return nil
-end
-
--- Sombra de la ventana: capa negra solida + UIShadow(BlurRadius).
--- Si UIShadow no existe, usa capas escalonadas (mismo efecto, sin error).
--- Devuelve: setAlpha(alpha) y la lista de fades (0 = visible, 1 = oculto).
-local function addShadow(holder, opts)
-	opts = opts or {}
-	local blur = opts.blur or 34
-	local transp = opts.transparency or 0.18
-	local offset = opts.offset or UDim2.new(0, 0, 0, 10)
-	local radius = opts.radius or CORNER_WINDOW
-	local offsetY = 0
-	if offset then
-		offsetY = offset.Y.Offset
-	end
-	local fades = {}
-
-	local source = create("Frame", {
-		Name = "ShadowSource",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.5, offsetY),
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundColor3 = BLACK,
-		BackgroundTransparency = 0,
-		BorderSizePixel = 0,
-		ZIndex = 0,
-	}, holder)
-	round(radius + 2, source)
-
-	local sh = nil
-	local ok = pcall(function()
-		local s = Instance.new("UIShadow")
-		s.BlurRadius = UDim.new(0, blur)
-		s.Color = BLACK
-		s.Transparency = transp
-		s.Offset = offset
-		pcall(function() s.ShowBehindParent = true end)
-		s.Parent = source
-		sh = s
-	end)
-
-	if ok and sh then
-		table.insert(fades, { obj = source, prop = "BackgroundTransparency", base = 0 })
-		table.insert(fades, { obj = sh, prop = "Transparency", base = transp })
-	else
-		-- Respaldo: capas negras escalonadas (simulan el desenfoque).
-		source.BackgroundTransparency = 1
-		table.insert(fades, { obj = source, prop = "BackgroundTransparency", base = 1 })
-		local specs = { { 18, 0.55 }, { 36, 0.72 }, { 56, 0.84 } }
-		for i = 1, #specs do
-			local grow = specs[i][1]
-			local base = specs[i][2]
-			local layer = create("Frame", {
-				Name = "ShadowLayer" .. i,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0.5, offsetY),
-				Size = UDim2.new(1, grow, 1, grow),
-				BackgroundColor3 = BLACK,
-				BackgroundTransparency = base,
-				BorderSizePixel = 0,
-				ZIndex = 0,
-			}, holder)
-			round(radius + grow * 0.5, layer)
-			table.insert(fades, { obj = layer, prop = "BackgroundTransparency", base = base })
-		end
-	end
-
-	local function setAlpha(alpha)
-		for i = 1, #fades do
-			local e = fades[i]
-			e.obj[e.prop] = 1 - (1 - e.base) * alpha
-		end
-	end
-
-	return setAlpha, fades
-end
-
--- Luz estatica DENTRO de la ventana, abajo, disparando hacia arriba.
--- Igual que la de FlowV2 (BottomToTopWindowLight) pero sin salirse:
--- mascara horizontal suave + haz blanco vertical. No se anima.
-local function addWindowLight(window)
-	local wrap = create("CanvasGroup", {
-		Name = "WindowLight",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, 0),
-		Size = UDim2.new(1, 60, 0, LIGHT_H),
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Active = false,
-		ZIndex = 1,
-		GroupTransparency = 0,
-	}, window)
-	-- mascara horizontal: transparente en los bordes, solida al centro
-	create("UIGradient", {
-		Rotation = 0,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.18, 0.3),
-			NumberSequenceKeypoint.new(0.5, 0),
-			NumberSequenceKeypoint.new(0.82, 0.3),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, wrap)
-	local beam = create("Frame", {
-		Name = "Beam",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0,
-		BorderSizePixel = 0,
-		ZIndex = 1,
-	}, wrap)
-	-- el haz nace en el borde inferior y se desvanece hacia arriba
-	create("UIGradient", {
-		Rotation = -90,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.58),
-			NumberSequenceKeypoint.new(0.3, 0.8),
-			NumberSequenceKeypoint.new(0.62, 0.94),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, beam)
-	return wrap
-end
-
--- Animacion de "burbuja": circulo blanco que crece y se desvanece.
--- El padre debe tener ClipsDescendants = true para contenerla.
-local function bubble(parent, x, y, size, opts)
-	opts = opts or {}
-	local b = create("Frame", {
-		Name = "Bubble",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(x, y),
-		Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = opts.color or WHITE,
-		BackgroundTransparency = opts.transparency or 0.55,
-		BorderSizePixel = 0,
-		ZIndex = opts.zIndex or 30,
-	}, parent)
-	round(UDim.new(1, 0), b)
-	local target = opts.target or 64
-	local info = TweenInfo.new(opts.duration or 0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-	local tw = TweenService:Create(b, info, {
-		Size = UDim2.fromOffset(target, target),
-		BackgroundTransparency = 1,
-	})
-	tw.Completed:Connect(function()
-		if b.Parent then
-			b:Destroy()
-		end
-	end)
-	tw:Play()
-	return b
 end
 
 -- Constructores de elementos: se declaran aqui y se asignan despues,
@@ -403,134 +276,108 @@ local function makePart(bus, parent, opts, order)
 end
 
 ------------------------------------------------------------
--- PARTE 4 · Elemento · Toggle (estilo iOS 27 / Liquid Glass)
+-- PARTE 4 · Elemento · Toggle (copia de LIBB:AddToggle)
 ------------------------------------------------------------
--- Pista ancha; la perilla es un circulo un poco ancho con
--- BlurRadius. Al presionar la perilla crece un poco (para que
--- su sombra no se vea mal) y la pista pasa a "cristal liquido"
--- (mas transparente). Burbuja de animacion al pasar el cursor.
+-- Switch de 56x26 con perilla blanca de 32x20. Al presionar
+-- la perilla se hace invisible y solo queda su contorno
+-- (lens) ensanchado; la fila se tiñe segun estado: gris
+-- oscuro en reposo, gris medio (100) al encender, con sus
+-- tonos hover/press. El cambio ocurre al soltar el clic.
 local function makeToggle(bus, parent, opts, order)
 	opts = opts or {}
 	local name = opts.name or "Toggle"
 	local callback = opts.callback
 	local value = (opts.default == true)
+	local pressing = false
+	local hovering = false
 
 	local row = create("TextButton", {
 		Name = "ToggleRow",
 		Size = UDim2.new(1, 0, 0, ROW_TOGGLE_H),
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0.96,
+		BackgroundColor3 = value and ROW_ON or ROW,
+		BackgroundTransparency = 0.3,
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = false,
 		LayoutOrder = order or 1,
 		ZIndex = 3,
-		ClipsDescendants = true,
 	}, parent)
 	round(10, row)
-	local rowStroke = hairline(row, 0.93)
+	hairline(row, 0.9)
 
 	local label = create("TextLabel", {
 		Name = "Label",
-		Position = UDim2.fromOffset(14, 0),
-		Size = UDim2.new(1, -(14 + 8 + TOGGLE_W + 14), 1, 0),
+		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.new(1, -(12 + 12 + TOGGLE_W + 12), 1, 0),
 		BackgroundTransparency = 1,
 		Font = FONT_BODY,
 		Text = name,
 		TextColor3 = WHITE,
-		TextSize = 13,
+		TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 4,
 	}, row)
 
-	local track = create("Frame", {
-		Name = "Track",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -14, 0.5, 0),
+	local switch = create("Frame", {
+		Name = "Switch",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -40, 0.5, 0),
 		Size = UDim2.fromOffset(TOGGLE_W, TOGGLE_H),
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = value and TRACK_ON or TRACK_OFF,
+		BackgroundColor3 = value and SWITCH_ON or SWITCH_OFF,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 	}, row)
-	round(UDim.new(1, 0), track)
+	round(13, switch)
+	attachBlur(switch, 8, 0.72, UDim2.new(0, 0, 0, 0), BLACK)
 
-	-- borde de cristal: solo se ve encendido (liquid glass)
-	local glassStroke = create("UIStroke", {
-		Name = "GlassRim",
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Color = WHITE,
-		Thickness = 1.2,
-		Transparency = value and 0.5 or 1,
-	}, track)
-
-	-- perilla (circulo un poco ancho) con BlurRadius
 	local knob = create("Frame", {
 		Name = "Knob",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(value and KNOB_X_ON or KNOB_X_OFF, TOGGLE_H * 0.5),
 		Size = UDim2.fromOffset(TOGGLE_KNOB_W, TOGGLE_KNOB_H),
 		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0.03,
+		BackgroundTransparency = 0.15,
 		BorderSizePixel = 0,
 		ZIndex = 5,
-	}, track)
-	round(UDim.new(1, 0), knob)
+	}, switch)
+	local knobCorner = round(10, knob)
+	local lens = create("UIStroke", {
+		Name = "Lens",
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = WHITE,
+		Thickness = 1.4,
+		Transparency = 1,
+	}, knob)
 
-	local knobBlur = attachBlur(knob, 8, 0.55, UDim2.new(0, 0, 0, 2), BLACK)
-	local knobHalo = nil
-	if not knobBlur then
-		-- respaldo si el executor no tiene UIShadow
-		knobHalo = create("Frame", {
-			Name = "KnobHalo",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = knob.Position,
-			Size = UDim2.fromOffset(TOGGLE_KNOB_W + 6, TOGGLE_KNOB_H + 6),
-			BackgroundColor3 = BLACK,
-			BackgroundTransparency = 0.6,
-			BorderSizePixel = 0,
-			ZIndex = 4,
-		}, track)
-		round(UDim.new(1, 0), knobHalo)
+	local function rowColor()
+		if value then
+			if pressing then return ROW_ON_PRESS end
+			if hovering then return ROW_ON_HOVER end
+			return ROW_ON
+		end
+		if pressing then return ROW_PRESS end
+		if hovering then return ROW_HOVER end
+		return ROW
 	end
 
-	local pressing = false
-	local hovering = false
-
-	local function trackTransparency()
-		local base = value and TRACK_ON or TRACK_OFF
-		if hovering then
-			base = base - 0.04
-		end
-		if pressing then
-			base = base - 0.05
-		end
-		if base < 0.5 then
-			base = 0.5
-		end
-		return base
+	local function paintRow()
+		tween(row, FAST, { BackgroundColor3 = rowColor() })
 	end
 
-	local function paint(silent)
-		tween(track, FAST, { BackgroundTransparency = trackTransparency() })
-		tween(glassStroke, FAST, { Transparency = value and 0.5 or 1 })
-		local cx = value and KNOB_X_ON or KNOB_X_OFF
-		local pos = UDim2.fromOffset(cx, TOGGLE_H * 0.5)
-		tween(knob, FAST, { Position = pos })
-		if knobHalo then
-			tween(knobHalo, FAST, { Position = pos })
-		end
-		if knobBlur then
-			tween(knobBlur, FAST, {
-				Color = value and WHITE or BLACK,
-				Transparency = value and 0.72 or 0.55,
-			})
-		end
-		if not silent then
-			safeCall(callback, value)
-		end
+	-- presionado: la perilla queda invisible y solo se ve el
+	-- contorno (lens), ademas ensanchada; al soltar vuelve todo
+	local function setLens(on)
+		tween(knob, FAST, {
+			BackgroundTransparency = on and 1 or 0.15,
+			Size = UDim2.fromOffset(
+				on and TOGGLE_KNOB_PRESS_W or TOGGLE_KNOB_W,
+				on and TOGGLE_KNOB_PRESS_H or TOGGLE_KNOB_H
+			),
+		})
+		knobCorner.CornerRadius = UDim.new(0, on and 12 or 10)
+		tween(lens, FAST, { Transparency = on and 0.1 or 1, Thickness = on and 2 or 1.4 })
 	end
 
 	local function setPressing(down)
@@ -538,17 +385,28 @@ local function makeToggle(bus, parent, opts, order)
 			return
 		end
 		pressing = down
-		local w = down and TOGGLE_KNOB_PRESS_W or TOGGLE_KNOB_W
-		local h = down and TOGGLE_KNOB_PRESS_H or TOGGLE_KNOB_H
-		tween(knob, FAST, { Size = UDim2.fromOffset(w, h) })
-		if knobHalo then
-			tween(knobHalo, FAST, { Size = UDim2.fromOffset(w + 6, h + 6) })
-		end
-		tween(track, FAST, { BackgroundTransparency = trackTransparency() })
+		setLens(down)
+		paintRow()
 	end
 	bus:addRelease(function()
 		setPressing(false)
 	end)
+
+	local function setValue(v, fire)
+		if value == v then
+			return value
+		end
+		value = v
+		tween(switch, FAST, { BackgroundColor3 = value and SWITCH_ON or SWITCH_OFF })
+		tween(knob, FAST, {
+			Position = UDim2.fromOffset(value and KNOB_X_ON or KNOB_X_OFF, TOGGLE_H * 0.5),
+		})
+		paintRow()
+		if fire then
+			safeCall(callback, value)
+		end
+		return value
+	end
 
 	row.InputBegan:Connect(function(input)
 		local t = input.UserInputType
@@ -556,31 +414,20 @@ local function makeToggle(bus, parent, opts, order)
 			return
 		end
 		setPressing(true)
-		value = not value
-		paint(false)
-		-- burbuja en el punto de contacto
-		local rx = input.Position.X - row.AbsolutePosition.X
-		bubble(row, rx, ROW_TOGGLE_H * 0.5, 10, { target = 46, duration = 0.45 })
 	end)
 
 	row.MouseEnter:Connect(function()
 		hovering = true
-		tween(track, MED, { BackgroundTransparency = trackTransparency() })
-		-- centro de la perilla respecto a la fila (para la burbuja)
-		local rx = row.AbsoluteSize.X - 14 - TOGGLE_W + (value and KNOB_X_ON or KNOB_X_OFF)
-		bubble(row, rx, ROW_TOGGLE_H * 0.5, 8, { target = 40, duration = 0.55, transparency = 0.65 })
+		paintRow()
 	end)
 	row.MouseLeave:Connect(function()
 		hovering = false
-		tween(track, MED, { BackgroundTransparency = trackTransparency() })
+		paintRow()
 	end)
 
-	-- hover en la fila: el contorno respira un poco
-	row.MouseEnter:Connect(function()
-		tween(rowStroke, MED, { Transparency = 0.86 })
-	end)
-	row.MouseLeave:Connect(function()
-		tween(rowStroke, MED, { Transparency = 0.93 })
+	-- como en LIBB: el toggle cambia al soltar el clic
+	row.MouseButton1Click:Connect(function()
+		setValue(not value, true)
 	end)
 
 	local handle = { Object = row }
@@ -588,28 +435,21 @@ local function makeToggle(bus, parent, opts, order)
 		return value
 	end
 	function handle:Set(v, silent)
-		local nv = (v == true)
-		if nv == value then
-			return value
-		end
-		value = nv
-		paint(silent == true)
-		return value
+		return setValue(v == true, silent ~= true)
 	end
 	function handle:Toggle()
-		return handle:Set(not value)
+		return setValue(not value, true)
 	end
 	return handle
 end
 
 ------------------------------------------------------------
--- PARTE 5 · Elemento · Slider
+-- PARTE 5 · Elemento · Slider (copia de LIBB:AddSlider)
 ------------------------------------------------------------
--- Pista NEGRA (base) con hairline para verse sobre la ventana
--- negra; el relleno BLANCO avanza desde el borde izquierdo
--- hasta el boton, con degradado en la pista (no en el boton)
--- que lo sigue. La perilla es la misma del toggle (con
--- BlurRadius) y crece al mantenerla presionada.
+-- Marco de 44 con hairline (fondo transparente). Pista clara
+-- de 6px con relleno oscuro que crece desde la izquierda y
+-- pastilla blanca de 20x12 que, al presionar, se hace
+-- invisible y queda solo su contorno (igual que el toggle).
 local function makeSlider(bus, parent, opts, order)
 	opts = opts or {}
 	local name = opts.name or "Slider"
@@ -630,30 +470,26 @@ local function makeSlider(bus, parent, opts, order)
 		value = maxV
 	end
 
-	local row = create("TextButton", {
+	local row = create("Frame", {
 		Name = "SliderRow",
 		Size = UDim2.new(1, 0, 0, ROW_SLIDER_H),
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0.96,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Text = "",
-		AutoButtonColor = false,
 		LayoutOrder = order or 1,
 		ZIndex = 3,
-		ClipsDescendants = true,
 	}, parent)
 	round(10, row)
-	local rowStroke = hairline(row, 0.93)
+	hairline(row, 0.9)
 
 	create("TextLabel", {
 		Name = "Label",
-		Position = UDim2.fromOffset(14, 7),
-		Size = UDim2.new(1, -14 - 78, 0, 16),
+		Position = UDim2.new(0, 14, 0, 0),
+		Size = UDim2.new(1, -72, 0, 14),
 		BackgroundTransparency = 1,
 		Font = FONT_BODY,
 		Text = name,
 		TextColor3 = WHITE,
-		TextSize = 13,
+		TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -662,86 +498,63 @@ local function makeSlider(bus, parent, opts, order)
 
 	local valueLabel = create("TextLabel", {
 		Name = "Value",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 7),
-		Size = UDim2.new(0, 64, 0, 16),
+		Position = UDim2.new(1, -68, 0, 0),
+		Size = UDim2.new(0, 56, 0, 14),
 		BackgroundTransparency = 1,
 		Font = FONT_BOLD,
 		Text = "0",
-		TextColor3 = WHITE,
-		TextTransparency = 0.25,
-		TextSize = 11,
+		TextColor3 = TEXT_DIM,
+		TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 4,
 	}, row)
 
-	-- pista: base negra + hairline (se ve sobre la ventana negra)
+	-- pista clara con relleno oscuro (buildBar de LIBB)
 	local track = create("Frame", {
 		Name = "Track",
-		Position = UDim2.new(0, 14, 0, 38),
 		Size = UDim2.new(1, -28, 0, SLIDER_TRACK_H),
-		BackgroundColor3 = BLACK,
-		BackgroundTransparency = 0,
+		Position = UDim2.new(0, 14, 1, -17),
+		BackgroundColor3 = BAR_TRACK,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 	}, row)
 	round(UDim.new(1, 0), track)
-	local trackStroke = hairline(track, 0.9)
 
-	-- relleno blanco: de la izquierda hasta el boton (con degradado)
 	local fill = create("Frame", {
 		Name = "Fill",
 		Size = UDim2.new(0, 0, 1, 0),
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0,
+		BackgroundColor3 = BAR_FILL,
 		BorderSizePixel = 0,
 		ZIndex = 5,
 	}, track)
 	round(UDim.new(1, 0), fill)
-	-- degradado en el SLIDER (no en el boton): mas blanco junto al boton
-	create("UIGradient", {
-		Rotation = 0,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.5),
-			NumberSequenceKeypoint.new(0.55, 0.15),
-			NumberSequenceKeypoint.new(1, 0),
-		}),
-	}, fill)
+	attachBlur(fill, 5, 0.6, UDim2.new(0, 0, 0, 0), WHITE)
 
-	-- perilla identica a la del toggle, con BlurRadius
 	local knob = create("Frame", {
 		Name = "Knob",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
 		Size = UDim2.fromOffset(SLIDER_KNOB_W, SLIDER_KNOB_H),
 		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0.03,
 		BorderSizePixel = 0,
 		ZIndex = 6,
 	}, track)
 	round(UDim.new(1, 0), knob)
-	local knobBlur = attachBlur(knob, 7, 0.5, UDim2.new(0, 0, 0, 2), BLACK)
-	local knobHalo = nil
-	if not knobBlur then
-		knobHalo = create("Frame", {
-			Name = "KnobHalo",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = knob.Position,
-			Size = UDim2.fromOffset(SLIDER_KNOB_W + 6, SLIDER_KNOB_H + 6),
-			BackgroundColor3 = BLACK,
-			BackgroundTransparency = 0.6,
-			BorderSizePixel = 0,
-			ZIndex = 5,
-		}, track)
-		round(UDim.new(1, 0), knobHalo)
-	end
+	attachBlur(knob, 5, 0.62, UDim2.new(0, 0, 0, 0), BLACK)
+	local lens = create("UIStroke", {
+		Name = "Lens",
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = WHITE,
+		Thickness = 1.4,
+		Transparency = 1,
+	}, knob)
 
 	-- hitbox mas alta que la pista para agarrarla comodamente
 	local hit = create("TextButton", {
 		Name = "Hit",
-		Position = UDim2.new(0, 14, 0, 26),
-		Size = UDim2.new(1, -28, 0, 30),
+		Size = UDim2.new(1, -4, 0, 22),
+		Position = UDim2.new(0, 2, 1, -21),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Text = "",
@@ -751,13 +564,7 @@ local function makeSlider(bus, parent, opts, order)
 
 	local pressing = false
 	local dragging = false
-
-	local function ratio()
-		if maxV == minV then
-			return 0
-		end
-		return (value - minV) / (maxV - minV)
-	end
+	local knobTween, fillTween = nil, nil
 
 	local function formatValue(v)
 		if opts.format then
@@ -780,28 +587,34 @@ local function makeSlider(bus, parent, opts, order)
 		return s
 	end
 
-	-- coloca boton + relleno juntos: el blanco sigue al boton
-	local function layout()
-		local tw = track.AbsoluteSize.X
-		if tw <= 0 then
-			return
+	-- pastilla + relleno juntos: el relleno termina en el centro
+	-- de la pastilla (escala directa, sin medir la pista)
+	local function render()
+		local range = maxV - minV
+		local pct = 0
+		if range ~= 0 then
+			pct = (value - minV) / range
 		end
-		local half = ((pressing or dragging) and SLIDER_KNOB_PRESS_W or SLIDER_KNOB_W) * 0.5
-		local span = math.max(1, tw - half * 2)
-		local x = half + ratio() * span
-		knob.Position = UDim2.fromOffset(x, SLIDER_TRACK_H * 0.5)
-		if knobHalo then
-			knobHalo.Position = UDim2.fromOffset(x, SLIDER_TRACK_H * 0.5)
+		if pct < 0 then
+			pct = 0
+		elseif pct > 1 then
+			pct = 1
 		end
-		fill.Size = UDim2.new(0, math.max(0, x), 1, 0)
-	end
-
-	local function refresh()
+		if knobTween then
+			pcall(function() knobTween:Cancel() end)
+		end
+		if fillTween then
+			pcall(function() fillTween:Cancel() end)
+		end
+		knobTween = tween(knob, SLIDE, { Position = UDim2.new(pct, 0, 0.5, 0) })
+		fillTween = tween(fill, SLIDE, { Size = UDim2.new(pct, 0, 1, 0) })
 		valueLabel.Text = formatValue(value)
-		layout()
 	end
 
-	local function setValue(v, silent)
+	-- Set() es EXACTO: recorta a min/max pero NO aplica el paso
+	-- (el paso se aplica solo al arrastrar; asi puedes restaurar
+	-- un valor guardado tal cual)
+	local function setValue(v, fire)
 		if v < minV then
 			v = minV
 		elseif v > maxV then
@@ -811,50 +624,51 @@ local function makeSlider(bus, parent, opts, order)
 		v = math.floor(v * 1e6 + 0.5) / 1e6
 		local changed = (v ~= value)
 		value = v
-		refresh()
-		if changed and not silent then
+		render()
+		if changed and fire then
 			safeCall(callback, value)
 		end
 		return value
 	end
 
 	local function setFromInput(input)
-		local tw = track.AbsoluteSize.X
-		if tw <= 0 then
+		local w = track.AbsoluteSize.X
+		if w <= 0 then
 			return
 		end
-		local half = ((pressing or dragging) and SLIDER_KNOB_PRESS_W or SLIDER_KNOB_W) * 0.5
-		local span = math.max(1, tw - half * 2)
-		local rel = input.Position.X - track.AbsolutePosition.X - half
-		local r = rel / span
-		if r < 0 then
-			r = 0
-		elseif r > 1 then
-			r = 1
+		local pct = (input.Position.X - track.AbsolutePosition.X) / w
+		if pct < 0 then
+			pct = 0
+		elseif pct > 1 then
+			pct = 1
 		end
-		local v = minV + r * (maxV - minV)
+		local v = minV + pct * (maxV - minV)
 		if step then
 			v = math.floor((v - minV) / step + 0.5) * step + minV
 		end
-		setValue(v, false)
+		setValue(v, true)
 	end
 
-	local function setPressing(down)
-		if pressing == down then
+	local function setLens(on)
+		if pressing == on then
 			return
 		end
-		pressing = down
-		local w = down and SLIDER_KNOB_PRESS_W or SLIDER_KNOB_W
-		local h = down and SLIDER_KNOB_PRESS_H or SLIDER_KNOB_H
-		tween(knob, FAST, { Size = UDim2.fromOffset(w, h) })
-		if knobHalo then
-			tween(knobHalo, FAST, { Size = UDim2.fromOffset(w + 6, h + 6) })
-		end
-		layout()
+		pressing = on
+		tween(knob, FAST, {
+			BackgroundTransparency = on and 1 or 0,
+			Size = UDim2.fromOffset(
+				on and SLIDER_KNOB_PRESS_W or SLIDER_KNOB_W,
+				on and SLIDER_KNOB_PRESS_H or SLIDER_KNOB_H
+			),
+		})
+		tween(lens, FAST, { Transparency = on and 0.1 or 1, Thickness = on and 2 or 1.4 })
 	end
+
 	bus:addRelease(function()
-		setPressing(false)
-		dragging = false
+		if dragging or pressing then
+			dragging = false
+			setLens(false)
+		end
 	end)
 
 	bus:addDrag(function(input)
@@ -869,29 +683,18 @@ local function makeSlider(bus, parent, opts, order)
 			return
 		end
 		dragging = true
-		setPressing(true)
+		setLens(true)
 		setFromInput(input)
-		-- burbuja siguiendo al boton
-		local x = knob.Position.X.Offset
-		bubble(track, x, SLIDER_TRACK_H * 0.5, 8, { target = 34, duration = 0.45 })
-		tween(trackStroke, FAST, { Transparency = 0.8 })
 	end)
 
-	hit.MouseLeave:Connect(function()
-		if not dragging then
-			tween(trackStroke, MED, { Transparency = 0.9 })
-		end
-	end)
-
-	track:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
-	task.defer(refresh)
+	render()
 
 	local handle = { Object = row }
 	function handle:Get()
 		return value
 	end
 	function handle:Set(v, silent)
-		return setValue(tonumber(v) or value, silent == true)
+		return setValue(tonumber(v) or value, silent ~= true)
 	end
 	return handle
 end
@@ -903,9 +706,9 @@ buildPart, buildToggle, buildSlider = makePart, makeToggle, makeSlider
 ------------------------------------------------------------
 -- PARTE 2 · Ventana (FlowLib:Create)
 ------------------------------------------------------------
--- Incluye: 2.1 barra de arrastre (iOS 27), 2.2 cabecera
--- (titulo / cerrar / minimizar), 2.3 sombra con BlurRadius y
--- luz inferior estatica, 2.4 apartados en pildora.
+-- Incluye: 2.1 barra de arrastre (arriba, tamano fijo), 2.2
+-- cabecera (titulo / cerrar / minimizar), 2.3 base con fondo
+-- en degradado + sombra UIShadow y rim, 2.4 apartados en pildora.
 function FlowLib:Create(opts)
 	opts = opts or {}
 	local title = opts.title or "Flow"
@@ -1012,32 +815,35 @@ function FlowLib:Create(opts)
 		ZIndex = 1,
 	}, gui)
 
-	-- 2.3 · sombra: capa negra solida + BlurRadius (UIShadow)
-	local shadowHolder = create("Frame", {
-		Name = "ShadowHolder",
+	-- 2.3 · base de la ventana: fondo con degradado (26 -> 19 -> 12)
+	-- y la sombra UIShadow de LIBB (blur 12, desplazada hacia abajo)
+	local base = create("Frame", {
+		Name = "Base",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.new(1, 0, 1, 0),
 		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 1,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 1,
 	}, shell)
-	local shadowAlpha, shadowFades = addShadow(shadowHolder, {
-		blur = tonumber(opts.shadowBlur) or 34,
-		transparency = tonumber(opts.shadowTransparency) or 0.18,
-		offset = UDim2.new(0, 0, 0, 10),
-		radius = CORNER_WINDOW,
-	})
+	round(CORNER_WINDOW, base)
+	create("UIGradient", {
+		Name = "BgGradient",
+		Rotation = 90,
+		Color = BG_GRADIENT,
+	}, base)
 
-	-- ventana: negro solido, redondeada "solo un poco"
+	-- ventana: CanvasGroup para fundir todo el contenido con un
+	-- solo tween; el fondo lo pone Base por detras (aqui va en
+	-- transparente). ClipsDescendants la recorta al radio 24.
 	local window = create("CanvasGroup", {
 		Name = "Window",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.new(1, 0, 1, 0),
 		BackgroundColor3 = BLACK,
-		BackgroundTransparency = 0,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		GroupTransparency = 1,
@@ -1045,7 +851,52 @@ function FlowLib:Create(opts)
 		Active = true,
 	}, shell)
 	round(CORNER_WINDOW, window)
-	hairline(window, 0.93)
+
+	-- lo que se funde con el fade: fondo, sombra y rim
+	local fades = {
+		{ obj = base, prop = "BackgroundTransparency", base = 0 },
+	}
+	local winShadow = attachBlur(
+		base,
+		tonumber(opts.shadowBlur) or 12,
+		tonumber(opts.shadowTransparency) or 0.25,
+		UDim2.new(0, 0, 0, 3),
+		BLACK
+	)
+	if winShadow then
+		pcall(function() winShadow.ShowBehindParent = true end)
+		table.insert(fades, { obj = winShadow, prop = "Transparency", base = 0.25 })
+	end
+
+	-- rim: contorno de 1px con degradado que baja por el canto
+	local windowStroke = create("UIStroke", {
+		Name = "WindowStroke",
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = WHITE,
+		Thickness = 1,
+		Transparency = 0.1,
+	}, window)
+	create("UIGradient", {
+		Name = "Rim",
+		Rotation = 90,
+		Color = RIM_COLOR,
+		Transparency = RIM_TRANSPARENCY,
+	}, windowStroke)
+	table.insert(fades, { obj = windowStroke, prop = "Transparency", base = 0.1 })
+
+	-- textura de cristal (el mismo asset que usa LIBB)
+	local glass = create("ImageLabel", {
+		Name = "GlassBackdrop",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		Image = "rbxassetid://10849683935",
+		ImageColor3 = BLACK,
+		ImageTransparency = 0.5,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = 1,
+	}, window)
+	round(CORNER_WINDOW, glass)
 
 	local closing = false
 	local destroyed = false
@@ -1055,18 +906,20 @@ function FlowLib:Create(opts)
 	local ui = nil
 
 	local function applyAlpha(a)
+		-- a = 1 -> oculta, a = 0 -> visible. Cada fade va de su
+		-- valor base (visible) a 1 (transparente), nunca al reves.
 		window.GroupTransparency = a
-		for i = 1, #shadowFades do
-			local e = shadowFades[i]
-			e.obj[e.prop] = 1 - (1 - e.base) * a
+		for i = 1, #fades do
+			local e = fades[i]
+			e.obj[e.prop] = e.base + (1 - e.base) * a
 		end
 	end
 
 	local function fadeTo(a, info, cb)
 		tween(window, info, { GroupTransparency = a })
-		for i = 1, #shadowFades do
-			local e = shadowFades[i]
-			tween(e.obj, info, { [e.prop] = 1 - (1 - e.base) * a })
+		for i = 1, #fades do
+			local e = fades[i]
+			tween(e.obj, info, { [e.prop] = e.base + (1 - e.base) * a })
 		end
 		if cb then
 			task.delay(info.Time, cb)
@@ -1074,9 +927,6 @@ function FlowLib:Create(opts)
 	end
 
 	applyAlpha(1)
-
-	-- 2.3 · luz estatica dentro de la ventana, abajo, hacia arriba
-	local light = addWindowLight(window)
 
 	closeWindow = function()
 		if closing or destroyed then
@@ -1146,13 +996,15 @@ function FlowLib:Create(opts)
 	end
 
 	local function makeHeaderButton(btnName, glyph, glyphSize, xFromRight, onClick)
+		-- circulo de 26 con fondo blanco al 92% (createWindowButton
+		-- de LIBB): sin contorno, solo el glifo y un hover tenue
 		local btn = create("TextButton", {
 			Name = btnName,
-			AnchorPoint = Vector2.new(1, 0.5),
+			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(1, xFromRight, 0.5, 0),
 			Size = UDim2.fromOffset(26, 26),
 			BackgroundColor3 = WHITE,
-			BackgroundTransparency = 1,
+			BackgroundTransparency = 0.92,
 			BorderSizePixel = 0,
 			Text = "",
 			AutoButtonColor = false,
@@ -1160,13 +1012,6 @@ function FlowLib:Create(opts)
 			ZIndex = 5,
 		}, header)
 		round(UDim.new(1, 0), btn)
-		local st = create("UIStroke", {
-			Name = "Stroke",
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			Color = WHITE,
-			Thickness = 1.2,
-			Transparency = 0.72,
-		}, btn)
 		create("TextLabel", {
 			Name = "Icon",
 			Size = UDim2.fromScale(1, 1),
@@ -1182,11 +1027,9 @@ function FlowLib:Create(opts)
 
 		btn.MouseEnter:Connect(function()
 			tween(btn, FAST, { BackgroundTransparency = 0.86 })
-			tween(st, FAST, { Transparency = 0.35 })
 		end)
 		btn.MouseLeave:Connect(function()
-			tween(btn, FAST, { BackgroundTransparency = 1 })
-			tween(st, FAST, { Transparency = 0.72 })
+			tween(btn, FAST, { BackgroundTransparency = 0.92 })
 		end)
 		btn.InputBegan:Connect(function(input)
 			local t = input.UserInputType
@@ -1194,7 +1037,6 @@ function FlowLib:Create(opts)
 				return
 			end
 			tween(btn, FAST, { Size = UDim2.fromOffset(23, 23) })
-			bubble(btn, 13, 13, 8, { target = 30, duration = 0.45, zIndex = 7 })
 		end)
 		bus:addRelease(function()
 			tween(btn, FAST, { Size = UDim2.fromOffset(26, 26) })
@@ -1206,16 +1048,16 @@ function FlowLib:Create(opts)
 	end
 
 	-- cerrar (X) y minimizar (-): funcionan y no dan errores
-	makeHeaderButton("CloseBtn", "X", 12, -14, function()
+	makeHeaderButton("CloseBtn", "X", 12, -25, function()
 		closeWindow()
 	end)
-	makeHeaderButton("MinimizeBtn", "-", 16, -46, function()
+	makeHeaderButton("MinimizeBtn", "-", 16, -55, function()
 		if setMinimized then
 			setMinimized(not minimized)
 		end
 	end)
 
-	-- 2.1 · arrastre (compartido por cabecera y barra inferior)
+	-- 2.1 · arrastre (compartido por cabecera y barra)
 	local dragState = nil
 
 	local function getViewport()
@@ -1292,42 +1134,58 @@ function FlowLib:Create(opts)
 		end
 	end)
 
-	-- 2.1 · barra de arrastre inferior (estilo iOS 27)
+	-- 2.1 · barra de arrastre (arriba al centro): tamano FIJO
+	-- como en LIBB, con contorno inferior en degradado y sombra;
+	-- solo se ilumina al pasarle el cursor (no crece)
 	local dragBar = create("Frame", {
 		Name = "DragBar",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -10),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 5),
 		Size = UDim2.fromOffset(DRAG_W, DRAG_H),
 		BackgroundColor3 = WHITE,
 		BackgroundTransparency = DRAG_TRANS,
 		BorderSizePixel = 0,
-		ClipsDescendants = true,
-		ZIndex = 4,
+		Active = true,
+		ZIndex = 6,
 	}, window)
 	round(UDim.new(1, 0), dragBar)
+
+	local barStroke = create("UIStroke", {
+		Name = "BarContour",
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = WHITE,
+		Thickness = 1,
+		Transparency = 0.45,
+	}, dragBar)
+	create("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.55, 1),
+			NumberSequenceKeypoint.new(0.85, 0.5),
+			NumberSequenceKeypoint.new(1, 0.2),
+		}),
+	}, barStroke)
+	local barShadow = attachBlur(dragBar, 6, 0.4, UDim2.new(0, 0, 0, 1), BLACK)
+	if barShadow then
+		pcall(function() barShadow.ShowBehindParent = true end)
+	end
 
 	dragBar.MouseEnter:Connect(function()
 		if minimized or closing then
 			return
 		end
-		-- mas ancha, un poco mas alta y menos transparente + burbuja
-		tween(dragBar, MED, {
-			Size = UDim2.fromOffset(DRAG_W_HOVER, DRAG_H_HOVER),
-			BackgroundTransparency = DRAG_TRANS_HOVER,
-		})
-		bubble(dragBar, DRAG_W_HOVER * 0.5, DRAG_H_HOVER * 0.5, 6, {
-			target = 74, duration = 0.6, transparency = 0.6, zIndex = 5,
-		})
+		tween(dragBar, FAST, { BackgroundTransparency = DRAG_TRANS_HOVER })
+		tween(barStroke, FAST, { Transparency = 0.15 })
 	end)
 	dragBar.MouseLeave:Connect(function()
 		if minimized then
-			tween(dragBar, MED, { BackgroundTransparency = 1 })
+			tween(dragBar, FAST, { BackgroundTransparency = 1 })
+			tween(barStroke, FAST, { Transparency = 1 })
 			return
 		end
-		tween(dragBar, MED, {
-			Size = UDim2.fromOffset(DRAG_W, DRAG_H),
-			BackgroundTransparency = DRAG_TRANS,
-		})
+		tween(dragBar, FAST, { BackgroundTransparency = DRAG_TRANS })
+		tween(barStroke, FAST, { Transparency = 0.45 })
 	end)
 	dragBar.InputBegan:Connect(function(input)
 		local t = input.UserInputType
@@ -1342,11 +1200,11 @@ function FlowLib:Create(opts)
 		end
 		minimized = m
 		if m then
-			tween(light, MED, { GroupTransparency = 1 })
 			tween(dragBar, MED, { BackgroundTransparency = 1 })
+			tween(barStroke, MED, { Transparency = 1 })
 		else
-			tween(light, MED, { GroupTransparency = 0 })
 			tween(dragBar, MED, { BackgroundTransparency = DRAG_TRANS })
+			tween(barStroke, MED, { Transparency = 0.45 })
 		end
 		tween(shell, RESIZE, { Size = UDim2.fromOffset(width, m and MIN_H or height) })
 	end
@@ -1452,7 +1310,7 @@ function FlowLib:Create(opts)
 	local content = create("Frame", {
 		Name = "Content",
 		Position = UDim2.new(0, 0, 0, HEADER_H + TAB_STRIP_H),
-		Size = UDim2.new(1, 0, 1, -(HEADER_H + TAB_STRIP_H + 34)),
+		Size = UDim2.new(1, 0, 1, -(HEADER_H + TAB_STRIP_H + 8)),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -1509,10 +1367,6 @@ function FlowLib:Create(opts)
 		tab._wrap.Visible = true
 		tab._wrap.GroupTransparency = 1
 		tween(tab._wrap, FADE, { GroupTransparency = 0 })
-		-- animacion de burbuja al cambiar de apartado
-		bubble(tab._pill, TAB_W * 0.5, TAB_H * 0.5, 14, {
-			target = 96, duration = 0.55, transparency = 0.5, zIndex = 8,
-		})
 	end
 
 	local function buildTab(tOpts)
