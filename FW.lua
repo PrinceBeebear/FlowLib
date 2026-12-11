@@ -3,10 +3,10 @@ local WHITE,BLACK,TEXT_DIM=Color3.fromRGB(255,255,255),Color3.fromRGB(0,0,0),Col
 local BG_GRADIENT=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(26,26,26)),ColorSequenceKeypoint.new(0.45,Color3.fromRGB(19,19,19)),ColorSequenceKeypoint.new(1,Color3.fromRGB(12,12,12))})
 local FONT_BODY,FONT_BOLD=Enum.Font.Gotham,Enum.Font.GothamBold
 pcall(function() if Enum.Font.BuilderSans then FONT_BODY=Enum.Font.BuilderSans end end);pcall(function() if Enum.Font.BuilderSansBold then FONT_BOLD=Enum.Font.BuilderSansBold end end)
-local CORNER_WINDOW,HEADER_H,MIN_H,WIN_W,WIN_H=20,44,50,470,400
-local TAB_W,TAB_H,TAB_GAP,TAB_PAD=92,38,8,6;local TAB_STRIP_H=TAB_H+TAB_PAD*2
-local DRAG_W,DRAG_W_HOVER,DRAG_H,DRAG_TRANS,DRAG_TRANS_HOVER=76,98,4,0.4,0.12
-local FAST=TweenInfo.new(0.15,Enum.EasingStyle.Quart,Enum.EasingDirection.Out);local MED=TweenInfo.new(0.22,Enum.EasingStyle.Quart,Enum.EasingDirection.Out);local FADE=TweenInfo.new(0.28,Enum.EasingStyle.Quad,Enum.EasingDirection.Out);local RESIZE=TweenInfo.new(0.3,Enum.EasingStyle.Quart,Enum.EasingDirection.Out);local SLIDE=TweenInfo.new(0.05,Enum.EasingStyle.Linear,Enum.EasingDirection.Out)
+local CORNER_WINDOW,HEADER_H,MIN_H,WIN_W,WIN_H=28,44,50,470,400
+local TAB_W,TAB_H,TAB_GAP,TAB_PAD=84,46,8,8;local TAB_STRIP_H=TAB_H+TAB_PAD*2
+local DRAG_W,DRAG_W_HOVER,DRAG_H,DRAG_TRANS,DRAG_TRANS_HOVER=72,90,4,0.45,0.15
+local FAST=TweenInfo.new(0.15,Enum.EasingStyle.Quart,Enum.EasingDirection.Out);local MED=TweenInfo.new(0.25,Enum.EasingStyle.Quart,Enum.EasingDirection.Out);local FADE=TweenInfo.new(0.3,Enum.EasingStyle.Quad,Enum.EasingDirection.Out);local RESIZE=TweenInfo.new(0.32,Enum.EasingStyle.Quart,Enum.EasingDirection.Out);local SLIDE=TweenInfo.new(0.05,Enum.EasingStyle.Linear,Enum.EasingDirection.Out)
 local MOUSE1,TOUCH,MOVE=Enum.UserInputType.MouseButton1,Enum.UserInputType.Touch,Enum.UserInputType.MouseMovement
 local function safeCall(fn,...) if type(fn)~="function" then return end;local ok,err=pcall(fn,...);if not ok then warn("[FlowLib] error en callback: "..tostring(err)) end end
 local function create(cls,props,parent) local o=Instance.new(cls);if props then for k,v in pairs(props) do o[k]=v end end;if parent then o.Parent=parent end;return o end
@@ -15,7 +15,9 @@ local function tween(o,info,props) local tw=TweenService:Create(o,info,props);tw
 local function attachShadow(o,blur,trans,off,col) local sh=nil;pcall(function() local s=Instance.new("UIShadow");s.BlurRadius=UDim.new(0,blur or 6);s.Color=col or BLACK;s.Transparency=trans or 0.45;s.Offset=off or UDim2.new(0,0,0,2);pcall(function() s.ShowBehindParent=false end);s.Parent=o;sh=s end);return sh end
 local buildPart,buildToggle,buildSlider,buildTab
 
--- 1. VENTANA PRINCIPAL (MINIFICADA)
+-- ============================================================
+-- 1. INTERFAZ DE LA VENTANA (MINIFICADA)
+-- ============================================================
 function FlowLib:Create(opts)
 	opts=opts or {};local title,subtitle=opts.title or "Flow",opts.subtitle;local width,height=tonumber(opts.width) or WIN_W,tonumber(opts.height) or WIN_H;local singletonKey=opts.singleton;if singletonKey==nil then singletonKey="FlowLib" end
 	if singletonKey then local prev=_G[singletonKey];if type(prev)=="table" and type(prev.Destroy)=="function" then pcall(function() prev:Destroy() end) end;_G[singletonKey]=nil end
@@ -25,24 +27,24 @@ function FlowLib:Create(opts)
 	local guiParent=nil;pcall(function() guiParent=gethui() end);if not guiParent then pcall(function() guiParent=game:GetService("CoreGui") end) end;if not guiParent then pcall(function() local lp=game:GetService("Players").LocalPlayer;if lp then guiParent=lp:WaitForChild("PlayerGui") end end) end;if not guiParent then guiParent=game:GetService("CoreGui") end
 	local gui=create("ScreenGui",{Name="FlowLib",ResetOnSpawn=false,IgnoreGuiInset=true,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,DisplayOrder=tonumber(opts.displayOrder) or 9999},guiParent)
 	local shell=create("Frame",{Name="Shell",AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(0.5,tonumber(opts.x) or 0,0.5,tonumber(opts.y) or 0),Size=UDim2.fromOffset(width,height),BackgroundColor3=WHITE,BackgroundTransparency=1,BorderSizePixel=0,ClipsDescendants=false,Active=true,ZIndex=1},gui)
-	local base=create("Frame",{Name="Base",AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0.5,0.5),Size=UDim2.fromScale(1,1),BackgroundColor3=WHITE,BackgroundTransparency=0,BorderSizePixel=0,ZIndex=1},shell);round(CORNER_WINDOW,base);create("UIGradient",{Name="BgGradient",Rotation=90,Color=BG_GRADIENT},base)
-	local bottomOutline=create("Frame",{Name="BottomOutline",AnchorPoint=Vector2.new(0.5,1),Position=UDim2.new(0.5,0,1,0),Size=UDim2.new(1,-28,0,2),BackgroundColor3=WHITE,BackgroundTransparency=0.2,BorderSizePixel=0,ZIndex=6},shell);round(UDim.new(1,0),bottomOutline)
-	local dragBar=create("TextButton",{Name="DragBar",AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(0.5,0,0,-10),Size=UDim2.fromOffset(DRAG_W,DRAG_H),BackgroundColor3=WHITE,BackgroundTransparency=DRAG_TRANS,BorderSizePixel=0,Text="",AutoButtonColor=false,ZIndex=7},shell);round(UDim.new(1,0),dragBar)
-	local window=create("CanvasGroup",{Name="Window",AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0.5,0.5),Size=UDim2.fromScale(1,1),BackgroundColor3=BLACK,BackgroundTransparency=1,BorderSizePixel=0,ClipsDescendants=true,GroupTransparency=1,ZIndex=2,Active=true},shell);round(CORNER_WINDOW,window)
+	local base=create("Frame",{Name="Base",Size=UDim2.fromScale(1,1),BackgroundColor3=WHITE,BackgroundTransparency=0,BorderSizePixel=0,ZIndex=1},shell);round(CORNER_WINDOW,base);create("UIGradient",{Name="BgGradient",Rotation=90,Color=BG_GRADIENT},base)
+	local bottomOutline=create("Frame",{Name="BottomOutline",AnchorPoint=Vector2.new(0.5,1),Position=UDim2.new(0.5,0,1,0),Size=UDim2.new(1,-44,0,2),BackgroundColor3=WHITE,BackgroundTransparency=0.25,BorderSizePixel=0,ZIndex=6},shell);round(UDim.new(1,0),bottomOutline)
+	local dragBar=create("TextButton",{Name="DragBar",AnchorPoint=Vector2.new(0.5,1),Position=UDim2.new(0.5,0,0,-6),Size=UDim2.fromOffset(DRAG_W,DRAG_H),BackgroundColor3=WHITE,BackgroundTransparency=DRAG_TRANS,BorderSizePixel=0,Text="",AutoButtonColor=false,ZIndex=7},shell);round(UDim.new(1,0),dragBar)
+	local window=create("CanvasGroup",{Name="Window",Size=UDim2.fromScale(1,1),BackgroundColor3=BLACK,BackgroundTransparency=1,BorderSizePixel=0,ClipsDescendants=true,GroupTransparency=1,ZIndex=2,Active=true},shell);round(CORNER_WINDOW,window)
 	local winShadow=attachShadow(base,tonumber(opts.shadowBlur) or 12,tonumber(opts.shadowTransparency) or 0.25,UDim2.new(0,0,0,3),BLACK);if winShadow then pcall(function() winShadow.ShowBehindParent=true end) end
 	local closing,destroyed,minimized,ui=false,false,false,nil
-	local function fadeTo(a,info,cb) tween(window,info,{GroupTransparency=a});tween(base,info,{BackgroundTransparency=a});tween(bottomOutline,info,{BackgroundTransparency=math.clamp(0.2+a*0.8,0,1)});tween(dragBar,info,{BackgroundTransparency=math.clamp(DRAG_TRANS+a*0.6,0,1)});if winShadow then tween(winShadow,info,{Transparency=math.clamp(0.25+a*0.75,0,1)}) end;if cb then task.delay(info.Time,cb) end end
+	local function fadeTo(a,info,cb) tween(window,info,{GroupTransparency=a});tween(base,info,{BackgroundTransparency=a});tween(bottomOutline,info,{BackgroundTransparency=math.clamp(0.25+a*0.75,0,1)});tween(dragBar,info,{BackgroundTransparency=math.clamp(DRAG_TRANS+a*0.55,0,1)});if winShadow then tween(winShadow,info,{Transparency=math.clamp(0.25+a*0.75,0,1)}) end;if cb then task.delay(info.Time,cb) end end
 	local function setMinimized(m) if closing or destroyed or minimized==m then return end;minimized=m;tween(shell,RESIZE,{Size=UDim2.fromOffset(width,m and MIN_H or height)}) end
 	local function closeWindow() if closing or destroyed then return end;closing=true;safeCall(opts.onClose);fadeTo(1,FADE,function() if ui then ui:Destroy() end end) end
 	local header=create("Frame",{Name="Header",Size=UDim2.new(1,0,0,HEADER_H),BackgroundTransparency=1,BorderSizePixel=0,ZIndex=3},window)
 	local headerDrag=create("TextButton",{Name="HeaderDrag",Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,BorderSizePixel=0,Text="",AutoButtonColor=false,ZIndex=3},header)
-	local titleLabel=create("TextLabel",{Name="Title",Position=UDim2.fromOffset(16,subtitle and 6 or 12),Size=UDim2.new(1,-130,0,subtitle and 16 or 20),BackgroundTransparency=1,Font=FONT_BOLD,Text=title,TextColor3=WHITE,TextSize=subtitle and 14 or 15,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=4},header)
-	if subtitle then create("TextLabel",{Name="Subtitle",Position=UDim2.fromOffset(16,23),Size=UDim2.new(1,-130,0,14),BackgroundTransparency=1,Font=FONT_BODY,Text=subtitle,TextColor3=TEXT_DIM,TextSize=10,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=4},header) end
+	local titleLabel=create("TextLabel",{Name="Title",Position=UDim2.fromOffset(18,subtitle and 6 or 12),Size=UDim2.new(1,-132,0,subtitle and 16 or 20),BackgroundTransparency=1,Font=FONT_BOLD,Text=title,TextColor3=WHITE,TextSize=subtitle and 14 or 15,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=4},header)
+	if subtitle then create("TextLabel",{Name="Subtitle",Position=UDim2.fromOffset(18,23),Size=UDim2.new(1,-132,0,14),BackgroundTransparency=1,Font=FONT_BODY,Text=subtitle,TextColor3=TEXT_DIM,TextSize=10,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=4},header) end
 	local function makeHeaderButton(btnName,glyph,glyphSize,xFromRight,onClick) local btn=create("TextButton",{Name=btnName,AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(1,xFromRight,0.5,0),Size=UDim2.fromOffset(26,26),BackgroundColor3=WHITE,BackgroundTransparency=0.92,BorderSizePixel=0,Text=glyph,Font=FONT_BOLD,TextColor3=WHITE,TextSize=glyphSize,AutoButtonColor=false,ZIndex=5},header);round(UDim.new(1,0),btn);btn.MouseEnter:Connect(function() tween(btn,FAST,{BackgroundTransparency=0.86}) end);btn.MouseLeave:Connect(function() tween(btn,FAST,{BackgroundTransparency=0.92}) end);btn.MouseButton1Click:Connect(function() safeCall(onClick) end);return btn end
 	makeHeaderButton("CloseBtn","X",12,-25,closeWindow);makeHeaderButton("MinimizeBtn","-",16,-55,function() setMinimized(not minimized) end)
-	local draggingWin,dragOffset,movedWin=false,Vector2.zero,false
-	local function beginDrag(inp) if draggingWin then return end;local t=inp.UserInputType;if t~=MOUSE1 and t~=TOUCH then return end;draggingWin=true;movedWin=false;local abs,asz=shell.AbsolutePosition,shell.AbsoluteSize;local center=Vector2.new(abs.X+asz.X*0.5,abs.Y+asz.Y*0.5);shell.Position=UDim2.fromOffset(center.X,center.Y);dragOffset=Vector2.new(inp.Position.X,inp.Position.Y)-center end
-	bus:addDrag(function(inp) if not draggingWin then return end;local cur=Vector2.new(inp.Position.X,inp.Position.Y);if (cur-dragOffset-Vector2.new(shell.Position.X.Offset,shell.Position.Y.Offset)).Magnitude>2 then movedWin=true end;local target=cur-dragOffset;shell.Position=UDim2.fromOffset(target.X,target.Y) end)
+	local draggingWin,dragStartPos,shellStartPos,movedWin=false,Vector2.zero,Vector2.zero,false
+	local function beginDrag(inp) if draggingWin then return end;local t=inp.UserInputType;if t~=MOUSE1 and t~=TOUCH then return end;draggingWin=true;movedWin=false;dragStartPos=Vector2.new(inp.Position.X,inp.Position.Y);shellStartPos=Vector2.new(shell.AbsolutePosition.X+shell.AbsoluteSize.X*0.5,shell.AbsolutePosition.Y+shell.AbsoluteSize.Y*0.5);shell.Position=UDim2.fromOffset(shellStartPos.X,shellStartPos.Y) end
+	bus:addDrag(function(inp) if not draggingWin then return end;local delta=Vector2.new(inp.Position.X,inp.Position.Y)-dragStartPos;if delta.Magnitude>2 then movedWin=true end;local target=shellStartPos+delta;shell.Position=UDim2.fromOffset(target.X,target.Y) end)
 	bus:addRelease(function() if draggingWin then draggingWin=false;if not movedWin and minimized then setMinimized(false) end end end)
 	headerDrag.InputBegan:Connect(beginDrag);dragBar.InputBegan:Connect(beginDrag)
 	dragBar.MouseEnter:Connect(function() if not closing then tween(dragBar,FAST,{Size=UDim2.fromOffset(DRAG_W_HOVER,DRAG_H),BackgroundTransparency=DRAG_TRANS_HOVER}) end end)
@@ -72,7 +74,7 @@ buildTab = function(bus, tabScroll, contentHost, tabs, onSelectTab, getActiveTab
 	local order = #tabs + 1
 	local name = tOpts.name or ("Apartado " .. order)
 
-	-- Boton de apartado: negro solido ~2% claro + contorno blanco abajo y en sus 2 esquinas inferiores
+	-- Pildora redondeada por defecto de color negro solido ~2% claro (5, 5, 5)
 	local pill = create("TextButton", {
 		Name = "Tab",
 		Size = UDim2.fromOffset(TAB_W, TAB_H),
@@ -85,37 +87,71 @@ buildTab = function(bus, tabScroll, contentHost, tabs, onSelectTab, getActiveTab
 		ClipsDescendants = true,
 		ZIndex = 4,
 	}, tabScroll)
-	round(8, pill)
+	round(UDim.new(1, 0), pill)
 
-	-- Contorno blanco por debajo del boton
-	create("Frame", {
-		Name = "BottomLine",
-		Position = UDim2.new(0, 0, 1, -2),
-		Size = UDim2.new(1, 0, 0, 2),
+	-- Contorno blanco suave por debajo y en las 2 esquinas inferiores con corte gradual
+	local bottomRim = create("Frame", {
+		Name = "BottomRim",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, 0),
+		Size = UDim2.new(0.76, 0, 0, 2),
 		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 0.15,
 		BorderSizePixel = 0,
 		ZIndex = 6,
 	}, pill)
+	round(UDim.new(1, 0), bottomRim)
+	create("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.22, 0.25),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(0.78, 0.25),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, bottomRim)
 
-	-- Contorno en la esquina inferior izquierda
-	create("Frame", {
-		Name = "BottomLeftCorner",
-		Position = UDim2.new(0, 0, 1, -10),
-		Size = UDim2.fromOffset(2, 10),
+	-- Esquina inferior izquierda con desvanecido suave hacia arriba
+	local leftCornerRim = create("Frame", {
+		Name = "LeftCornerRim",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0.1, 0, 1, -1),
+		Size = UDim2.fromOffset(2, 14),
 		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 0.2,
 		BorderSizePixel = 0,
 		ZIndex = 6,
 	}, pill)
+	round(UDim.new(1, 0), leftCornerRim)
+	create("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.65, 0.55),
+			NumberSequenceKeypoint.new(1, 0.15),
+		}),
+	}, leftCornerRim)
 
-	-- Contorno en la esquina inferior derecha
-	create("Frame", {
-		Name = "BottomRightCorner",
-		Position = UDim2.new(1, -2, 1, -10),
-		Size = UDim2.fromOffset(2, 10),
+	-- Esquina inferior derecha con desvanecido suave hacia arriba
+	local rightCornerRim = create("Frame", {
+		Name = "RightCornerRim",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(0.9, 0, 1, -1),
+		Size = UDim2.fromOffset(2, 14),
 		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 0.2,
 		BorderSizePixel = 0,
 		ZIndex = 6,
 	}, pill)
+	round(UDim.new(1, 0), rightCornerRim)
+	create("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.65, 0.55),
+			NumberSequenceKeypoint.new(1, 0.15),
+		}),
+	}, rightCornerRim)
 
 	local icon = nil
 	local iconIsImage = false
@@ -124,8 +160,8 @@ buildTab = function(bus, tabScroll, contentHost, tabs, onSelectTab, getActiveTab
 		icon = create("ImageLabel", {
 			Name = "Icon",
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 4),
-			Size = UDim2.fromOffset(16, 16),
+			Position = UDim2.new(0.5, 0, 0, 6),
+			Size = UDim2.fromOffset(18, 18),
 			BackgroundTransparency = 1,
 			Image = tOpts.icon,
 			ImageTransparency = 0.25,
@@ -136,14 +172,14 @@ buildTab = function(bus, tabScroll, contentHost, tabs, onSelectTab, getActiveTab
 		icon = create("TextLabel", {
 			Name = "Icon",
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 3),
-			Size = UDim2.fromOffset(16, 16),
+			Position = UDim2.new(0.5, 0, 0, 6),
+			Size = UDim2.fromOffset(18, 18),
 			BackgroundTransparency = 1,
 			Font = FONT_BOLD,
 			Text = string.upper(string.sub(name, 1, 1)),
 			TextColor3 = WHITE,
 			TextTransparency = 0.25,
-			TextSize = 12,
+			TextSize = 13,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			ZIndex = 5,
@@ -152,8 +188,8 @@ buildTab = function(bus, tabScroll, contentHost, tabs, onSelectTab, getActiveTab
 
 	local lbl = create("TextLabel", {
 		Name = "Name",
-		Position = UDim2.new(0, 4, 0, 20),
-		Size = UDim2.new(1, -8, 0, 14),
+		Position = UDim2.new(0, 6, 0, 26),
+		Size = UDim2.new(1, -12, 0, 14),
 		BackgroundTransparency = 1,
 		Font = FONT_BODY,
 		Text = name,
@@ -205,7 +241,11 @@ buildTab = function(bus, tabScroll, contentHost, tabs, onSelectTab, getActiveTab
 	local function paint(hover)
 		local bgColor = selected and Color3.fromRGB(10, 10, 10) or Color3.fromRGB(5, 5, 5)
 		local txtTrans = selected and 0 or (hover and 0.12 or 0.28)
+		local rimTrans = selected and 0 or (hover and 0.1 or 0.22)
 		tween(pill, MED, { BackgroundColor3 = bgColor })
+		tween(bottomRim, MED, { BackgroundTransparency = rimTrans })
+		tween(leftCornerRim, MED, { BackgroundTransparency = rimTrans })
+		tween(rightCornerRim, MED, { BackgroundTransparency = rimTrans })
 		tween(lbl, MED, { TextTransparency = txtTrans })
 		if iconIsImage then
 			tween(icon, MED, { ImageTransparency = txtTrans })
@@ -347,7 +387,7 @@ buildToggle = function(bus, parent, opts, order)
 		ZIndex = 4,
 	}, row)
 
-	-- Boton del toggle: 25% de transparencia (0.25) en fondo y contorno
+	-- Boton del toggle: 25% de transparencia (0.25) en fondo y contorno, sin volverse invisible
 	local switch = create("Frame", {
 		Name = "Switch",
 		AnchorPoint = Vector2.new(1, 0.5),
@@ -372,18 +412,19 @@ buildToggle = function(bus, parent, opts, order)
 	local xOff, xOn = 12, 40
 	local initX = value and xOn or xOff
 
+	-- Sombra del circulo blanco
 	local shadow = create("Frame", {
 		Name = "KnobShadow",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, initX, 0.5, 2),
-		Size = UDim2.fromOffset(knobSize, knobSize),
+		Size = UDim2.fromOffset(knobSize + 2, knobSize + 2),
 		BackgroundColor3 = BLACK,
 		BackgroundTransparency = 0.45,
 		BorderSizePixel = 0,
 		ZIndex = 5,
 	}, switch)
 	round(UDim.new(1, 0), shadow)
-	attachShadow(shadow, 7, 0.4, UDim2.new(0, 0, 0, 2), BLACK)
+	attachShadow(shadow, 8, 0.35, UDim2.new(0, 0, 0, 2), BLACK)
 
 	local knob = create("Frame", {
 		Name = "Knob",
@@ -482,7 +523,7 @@ buildSlider = function(bus, parent, opts, order)
 		ZIndex = 4,
 	}, row)
 
-	-- Barra sin glow: negro a la izquierda y gradiente negro -> blanco controlado por el boton
+	-- Barra sin glow: negra por defecto y con gradiente negro (izq) -> blanco (der) solo en el tramo avanzado por el boton
 	local track = create("Frame", {
 		Name = "Track",
 		Size = UDim2.new(1, -24, 0, 6),
@@ -515,14 +556,14 @@ buildSlider = function(bus, parent, opts, order)
 		Name = "KnobShadow",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 2),
-		Size = UDim2.fromOffset(knobSize, knobSize),
+		Size = UDim2.fromOffset(knobSize + 2, knobSize + 2),
 		BackgroundColor3 = BLACK,
 		BackgroundTransparency = 0.45,
 		BorderSizePixel = 0,
 		ZIndex = 6,
 	}, track)
 	round(UDim.new(1, 0), shadow)
-	attachShadow(shadow, 7, 0.4, UDim2.new(0, 0, 0, 2), BLACK)
+	attachShadow(shadow, 8, 0.35, UDim2.new(0, 0, 0, 2), BLACK)
 
 	local knob = create("Frame", {
 		Name = "Knob",
