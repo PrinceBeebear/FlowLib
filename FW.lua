@@ -2,22 +2,30 @@
 ============================================================
  FlowLib Nueva · v1.0.0
 ============================================================
- Libreria de interfaz con la ventana de LIBB.lua: fondo
- oscuro con degradado (26 -> 19 -> 12), rim de 1px que baja
- por el canto, sombra UIShadow, sin luz interior. Los
- controles (toggle y slider) son copia directa de LIBB:
- switch de 56x26 con perilla de 32x20 que muestra un contorno
- al presionar, y slider de pastilla con pista clara + relleno
- oscuro cuya pastilla se comporta igual que la del toggle.
+ Libreria de interfaz cuya ventana es el script propio
+ CleanBubbleWindow: fondo con degradado vertical
+ (10,10,12 -> 14,14,17 -> 34,34,40), sombra UIShadow y
+ borde de 1.25px que SOLO se ve en el canto inferior
+ (stroke en degradado), cabecera con titulo, botones de
+ minimizar/restaurar y cerrar (con sus adhesivos), ralla
+ de arrastre FUERA de la ventana (colgando debajo, con
+ hover que la ensancha y opaca) y arrastre con inercia.
+ Los controles (toggle y slider) son copia directa de
+ LIBB.lua: switch de 56x26 con perilla de 32x20 que
+ muestra un contorno al presionar, y slider de pastilla
+ con pista clara + relleno oscuro cuya pastilla se
+ comporta igual que la del toggle.
 
  Organizacion del archivo (por partes):
 
    PARTE 0 · Paleta, tipografia y constantes
    PARTE 1 · Helpers de creacion (Create, Round, Hairline,
-             Blur/Sombra, Tween)
-   PARTE 2 · Ventana (FlowLib:Create): base + sombra, rim,
-             cabecera (titulo / cerrar / minimizar), barra de
-             arrastre y apartados
+             Blur/Sombra, Tween, TweenOnce)
+   PARTE 2 · Ventana (FlowLib:Create): 2.1 base + sombra +
+             borde inferior, 2.2 cabecera (titulo / botones
+             con adhesivos), 2.3 cuerpo, 2.4 arrastre con
+             inercia, 2.5 ralla fuera de la ventana y
+             2.6 apartados en pildora
    PARTE 3 · Partes (grupos de elementos)
    PARTE 4 · Elemento · Toggle (estilo LIBB)
    PARTE 5 · Elemento · Slider (estilo LIBB)
@@ -53,19 +61,27 @@ local SWITCH_ON = Color3.fromRGB(150, 150, 150)
 local BAR_TRACK = Color3.fromRGB(215, 215, 215)   -- pista del slider (clara)
 local BAR_FILL = Color3.fromRGB(38, 38, 38)       -- relleno (oscuro)
 
--- Fondo de la ventana: BLANCO multiplicado por este degradado
--- (rot 90) para ver la secuencia tal cual: 26 -> 19 -> 12.
-local BG_GRADIENT = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(26, 26, 26)),
-	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(19, 19, 19)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(12, 12, 12)),
-})
--- rim: luz que baja por el canto (139 -> 42, transparencia .36-.46)
-local RIM_COLOR = ColorSequence.new(Color3.fromRGB(139, 139, 139), Color3.fromRGB(42, 42, 42))
-local RIM_TRANSPARENCY = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0.36),
-	NumberSequenceKeypoint.new(1, 0.46),
-})
+	-- Fondo de la ventana (tu script): negro muy oscuro arriba
+	-- que aclara un poco hacia abajo (degradado rot 90).
+	local BG_GRADIENT = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(10, 10, 12)),
+		ColorSequenceKeypoint.new(0.68, Color3.fromRGB(14, 14, 17)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(34, 34, 40)),
+	})
+	-- Borde de la ventana: canto gris azulado que SOLO se ve
+	-- abajo (arriba invisible; en el canto inferior y sus 2
+	-- esquinas se destaca). Va tras el stroke con degradado.
+	local BORDER_COLOR = Color3.fromRGB(85, 85, 95)
+	local BORDER_TRANSPARENCY = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.65, 1),
+		NumberSequenceKeypoint.new(0.85, 0.45),
+		NumberSequenceKeypoint.new(1, 0.06),
+	})
+	-- Adhesivos de los botones de cabecera
+	local ICON_MIN = "rbxassetid://137825018533362"    -- minimizar
+	local ICON_MAX = "rbxassetid://139768416153265"    -- maximizar / restaurar
+	local ICON_CLOSE = "rbxassetid://110499493929342"  -- cerrar
 
 -- Tipografia: BuilderSans si existe (estilo Roblox actual), si no Gotham.
 local FONT_BODY = Enum.Font.Gotham
@@ -91,12 +107,24 @@ local TAB_W, TAB_H = 80, 46
 local TAB_GAP = 8
 local TAB_PAD = 8
 local TAB_STRIP_H = TAB_H + TAB_PAD * 2
+-- fondo por defecto: negro solido un 2% mas claro (rgb 5,5,5)
+local TAB_BG = Color3.fromRGB(5, 5, 5)
+local TAB_BG_HOVER = Color3.fromRGB(14, 14, 14)
+local TAB_BG_ACTIVE = Color3.fromRGB(36, 36, 36)
 
--- Barra de arrastre (arriba al centro): tamano FIJO, como en
--- LIBB; solo se ilumina al pasarle el cursor (no crece).
-local DRAG_W, DRAG_H = 72, 5
-local DRAG_TRANS = 0.6        -- reposo
-local DRAG_TRANS_HOVER = 0.3  -- al pasarle el cursor
+	-- Barra de arrastre: FUERA de la ventana, colgando debajo
+	-- del borde inferior (hueco 6 px). En reposo 4 px y tenue;
+	-- al pasar el cursor se ensancha (ancho + 14) y se opaca.
+	local DRAG_H = 4
+	local DRAG_GAP = 6           -- hueco bajo el borde inferior
+	local DRAG_BAR_A = 0.65      -- opacidad en reposo
+	-- Fisica del arrastre: seguimiento suave del cursor y
+	-- deslizamiento con inercia al soltar.
+	local DRAG_TWEEN = TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local INERTIA_T = TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	local INERTIA_M = 1.45       -- multiplicador del ultimo delta
+	local MIN_T = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local MARGIN = 14            -- margen minimo contra el borde
 
 -- Toggle (mismas medidas que LIBB: switch 56x26, perilla 32x20;
 -- al presionar la perilla se oculta y solo queda su contorno)
@@ -174,6 +202,31 @@ end
 -- Animacion rapida. Devuelve el Tween ya en marcha.
 local function tween(obj, info, props)
 	local tw = TweenService:Create(obj, info, props)
+	tw:Play()
+	return tw
+end
+
+-- Igual que tween, pero avisa al terminar (o al cancelarse).
+-- Se conecta ANTES de reproducir para no perder el aviso si
+-- el tween termina sincrono (entornos de prueba).
+local function tweenOnce(obj, info, props, fn)
+	local ok, tw = pcall(function()
+		return TweenService:Create(obj, info, props)
+	end)
+	if not ok or not tw then
+		for k, v in pairs(props) do
+			pcall(function() obj[k] = v end)
+		end
+		if fn then
+			fn("Completed")
+		end
+		return nil
+	end
+	if fn then
+		tw.Completed:Connect(function(status)
+			fn(status or "Completed")
+		end)
+	end
 	tw:Play()
 	return tw
 end
@@ -706,9 +759,10 @@ buildPart, buildToggle, buildSlider = makePart, makeToggle, makeSlider
 ------------------------------------------------------------
 -- PARTE 2 · Ventana (FlowLib:Create)
 ------------------------------------------------------------
--- Incluye: 2.1 barra de arrastre (arriba, tamano fijo), 2.2
--- cabecera (titulo / cerrar / minimizar), 2.3 base con fondo
--- en degradado + sombra UIShadow y rim, 2.4 apartados en pildora.
+-- Incluye: 2.1 base (fondo en degradado, sombra y borde
+-- solo abajo), 2.2 cabecera (titulo + botones con sus
+-- adhesivos), 2.3 cuerpo (apartados y contenido) y 2.4
+-- arrastre con inercia y barra fuera de la ventana.
 function FlowLib:Create(opts)
 	opts = opts or {}
 	local title = opts.title or "Flow"
@@ -803,262 +857,21 @@ function FlowLib:Create(opts)
 		DisplayOrder = tonumber(opts.displayOrder) or 9999,
 	}, guiParent)
 
-	local shell = create("Frame", {
-		Name = "Shell",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, tonumber(opts.x) or 0, 0.5, tonumber(opts.y) or 0),
-		Size = UDim2.fromOffset(width, height),
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Active = true,
-		ZIndex = 1,
-	}, gui)
-
-	-- 2.3 · base de la ventana: fondo con degradado (26 -> 19 -> 12)
-	-- y la sombra UIShadow de LIBB (blur 12, desplazada hacia abajo)
-	local base = create("Frame", {
-		Name = "Base",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0,
-		BorderSizePixel = 0,
-		ZIndex = 1,
-	}, shell)
-	round(CORNER_WINDOW, base)
-	create("UIGradient", {
-		Name = "BgGradient",
-		Rotation = 90,
-		Color = BG_GRADIENT,
-	}, base)
-
-	-- ventana: CanvasGroup para fundir todo el contenido con un
-	-- solo tween; el fondo lo pone Base por detras (aqui va en
-	-- transparente). ClipsDescendants la recorta al radio 24.
-	local window = create("CanvasGroup", {
-		Name = "Window",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundColor3 = BLACK,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
-		GroupTransparency = 1,
-		ZIndex = 2,
-		Active = true,
-	}, shell)
-	round(CORNER_WINDOW, window)
-
-	-- lo que se funde con el fade: fondo, sombra y rim
-	local fades = {
-		{ obj = base, prop = "BackgroundTransparency", base = 0 },
-	}
-	local winShadow = attachBlur(
-		base,
-		tonumber(opts.shadowBlur) or 12,
-		tonumber(opts.shadowTransparency) or 0.25,
-		UDim2.new(0, 0, 0, 3),
-		BLACK
-	)
-	if winShadow then
-		pcall(function() winShadow.ShowBehindParent = true end)
-		table.insert(fades, { obj = winShadow, prop = "Transparency", base = 0.25 })
-	end
-
-	-- rim: contorno de 1px con degradado que baja por el canto
-	local windowStroke = create("UIStroke", {
-		Name = "WindowStroke",
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Color = WHITE,
-		Thickness = 1,
-		Transparency = 0.1,
-	}, window)
-	create("UIGradient", {
-		Name = "Rim",
-		Rotation = 90,
-		Color = RIM_COLOR,
-		Transparency = RIM_TRANSPARENCY,
-	}, windowStroke)
-	table.insert(fades, { obj = windowStroke, prop = "Transparency", base = 0.1 })
-
-	-- textura de cristal (el mismo asset que usa LIBB)
-	local glass = create("ImageLabel", {
-		Name = "GlassBackdrop",
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundTransparency = 1,
-		Image = "rbxassetid://10849683935",
-		ImageColor3 = BLACK,
-		ImageTransparency = 0.5,
-		BorderSizePixel = 0,
-		Active = false,
-		ZIndex = 1,
-	}, window)
-	round(CORNER_WINDOW, glass)
-
-	local closing = false
-	local destroyed = false
-	local minimized = false
-	local setMinimized = nil
-	local closeWindow = nil
+	-- 2.1 · la ventana (tu script "CleanBubbleWindow"): marco
+	-- principal con fondo en degradado, borde que solo se ve
+	-- abajo y sombra. Position en offset (esquina superior
+	-- izquierda) para que el arrastre sea 1:1 en pixeles.
+	local main, mainCorner, border, winShadow = nil, nil, nil, nil
+	local titleLabel, subtitleLabel, headerDrag = nil, nil, nil
+	local body, bar, barHit = nil, nil, nil
+	local minBtn, minIcon = nil, nil
+	local headBtns = {}
+	local barW, wideW = nil, nil
+	local barActive = false
+	local closing, destroyed, minimized, vis = false, false, false, false
+	local setMinimized, closeWindow, syncBar = nil, nil, nil
+	local sizeTween = nil
 	local ui = nil
-
-	local function applyAlpha(a)
-		-- a = 1 -> oculta, a = 0 -> visible. Cada fade va de su
-		-- valor base (visible) a 1 (transparente), nunca al reves.
-		window.GroupTransparency = a
-		for i = 1, #fades do
-			local e = fades[i]
-			e.obj[e.prop] = e.base + (1 - e.base) * a
-		end
-	end
-
-	local function fadeTo(a, info, cb)
-		tween(window, info, { GroupTransparency = a })
-		for i = 1, #fades do
-			local e = fades[i]
-			tween(e.obj, info, { [e.prop] = e.base + (1 - e.base) * a })
-		end
-		if cb then
-			task.delay(info.Time, cb)
-		end
-	end
-
-	applyAlpha(1)
-
-	closeWindow = function()
-		if closing or destroyed then
-			return
-		end
-		closing = true
-		if type(opts.onClose) == "function" then
-			pcall(opts.onClose)
-		end
-		fadeTo(1, FADE, function()
-			if ui then
-				ui:Destroy()
-			end
-		end)
-	end
-
-	-- 2.2 · cabecera: titulo, cerrar y minimizar
-	local header = create("Frame", {
-		Name = "Header",
-		Size = UDim2.new(1, 0, 0, HEADER_H),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ZIndex = 3,
-	}, window)
-
-	-- zona de arrastre por la cabecera (no tapa los botones)
-	local headerDrag = create("TextButton", {
-		Name = "HeaderDrag",
-		Size = UDim2.new(1, -110, 1, 0),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Text = "",
-		AutoButtonColor = false,
-		ZIndex = 3,
-	}, header)
-
-	local titleLabel = create("TextLabel", {
-		Name = "Title",
-		Position = UDim2.fromOffset(16, subtitle and 6 or 12),
-		Size = UDim2.new(1, -130, 0, subtitle and 16 or 20),
-		BackgroundTransparency = 1,
-		Font = FONT_BOLD,
-		Text = title,
-		TextColor3 = WHITE,
-		TextSize = subtitle and 14 or 15,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		ZIndex = 4,
-	}, header)
-
-	if subtitle then
-		create("TextLabel", {
-			Name = "Subtitle",
-			Position = UDim2.fromOffset(16, 23),
-			Size = UDim2.new(1, -130, 0, 14),
-			BackgroundTransparency = 1,
-			Font = FONT_BODY,
-			Text = subtitle,
-			TextColor3 = TEXT_DIM,
-			TextSize = 10,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			ZIndex = 4,
-		}, header)
-	end
-
-	local function makeHeaderButton(btnName, glyph, glyphSize, xFromRight, onClick)
-		-- circulo de 26 con fondo blanco al 92% (createWindowButton
-		-- de LIBB): sin contorno, solo el glifo y un hover tenue
-		local btn = create("TextButton", {
-			Name = btnName,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, xFromRight, 0.5, 0),
-			Size = UDim2.fromOffset(26, 26),
-			BackgroundColor3 = WHITE,
-			BackgroundTransparency = 0.92,
-			BorderSizePixel = 0,
-			Text = "",
-			AutoButtonColor = false,
-			ClipsDescendants = true,
-			ZIndex = 5,
-		}, header)
-		round(UDim.new(1, 0), btn)
-		create("TextLabel", {
-			Name = "Icon",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			Font = FONT_BOLD,
-			Text = glyph,
-			TextColor3 = WHITE,
-			TextSize = glyphSize,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			ZIndex = 6,
-		}, btn)
-
-		btn.MouseEnter:Connect(function()
-			tween(btn, FAST, { BackgroundTransparency = 0.86 })
-		end)
-		btn.MouseLeave:Connect(function()
-			tween(btn, FAST, { BackgroundTransparency = 0.92 })
-		end)
-		btn.InputBegan:Connect(function(input)
-			local t = input.UserInputType
-			if t ~= MOUSE1 and t ~= TOUCH then
-				return
-			end
-			tween(btn, FAST, { Size = UDim2.fromOffset(23, 23) })
-		end)
-		bus:addRelease(function()
-			tween(btn, FAST, { Size = UDim2.fromOffset(26, 26) })
-		end)
-		btn.MouseButton1Click:Connect(function()
-			safeCall(onClick)
-		end)
-		return btn
-	end
-
-	-- cerrar (X) y minimizar (-): funcionan y no dan errores
-	makeHeaderButton("CloseBtn", "X", 12, -25, function()
-		closeWindow()
-	end)
-	makeHeaderButton("MinimizeBtn", "-", 16, -55, function()
-		if setMinimized then
-			setMinimized(not minimized)
-		end
-	end)
-
-	-- 2.1 · arrastre (compartido por cabecera y barra)
-	local dragState = nil
 
 	local function getViewport()
 		local ok, cam = pcall(function() return game:GetService("Workspace").CurrentCamera end)
@@ -1068,35 +881,340 @@ function FlowLib:Create(opts)
 		return Vector2.new(1920, 1080)
 	end
 
-	local function clampCenter(cx, cy)
+	-- centrada en la pantalla (+ desplazamiento opcional)
+	local vp = getViewport()
+	local ix = math.floor((vp.X - width) * 0.5) + (tonumber(opts.x) or 0)
+	local iy = math.floor((vp.Y - height) * 0.5) + (tonumber(opts.y) or 0)
+	if ix < MARGIN then ix = MARGIN end
+	if iy < MARGIN then iy = MARGIN end
+
+	main = create("Frame", {
+		Name = "MainFrame",
+		Position = UDim2.fromOffset(ix, iy),
+		Size = UDim2.fromOffset(width, height),
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 1, -- la trae el fade
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		ZIndex = 10,
+		Active = true,
+	}, gui)
+	mainCorner = round(CORNER_WINDOW, main)
+	create("UIGradient", {
+		Name = "BgGradient",
+		Rotation = 90,
+		Color = BG_GRADIENT,
+	}, main)
+
+	-- sombra: UIShadow si el executor la tiene (si no, nada)
+	winShadow = attachBlur(main, tonumber(opts.shadowBlur) or 14, 1, UDim2.fromOffset(0, 0), BLACK)
+	if winShadow then
+		pcall(function() winShadow.ShowBehindParent = true end)
+	end
+
+	-- borde: canto de 1.25 px con degradado que solo se ve
+	-- abajo y en las 2 esquinas inferiores (arriba invisible)
+	border = create("UIStroke", {
+		Name = "WindowStroke",
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = BORDER_COLOR,
+		Thickness = 1.25,
+		Transparency = 1, -- la trae el fade
+	}, main)
+	create("UIGradient", {
+		Name = "BottomOnly",
+		Rotation = 90,
+		Transparency = BORDER_TRANSPARENCY,
+	}, border)
+
+	-- fade de entrada/salida: un tween por propiedad, siempre
+	-- desde su valor visible hasta 1 (nunca al reves)
+	local fadeTws = {}
+
+	local function cancelFades()
+		for i = 1, #fadeTws do
+			pcall(function() fadeTws[i]:Cancel() end)
+		end
+		fadeTws = {}
+	end
+
+	local function fadeTargets(show)
+		local list = {
+			{ main, "BackgroundTransparency", show and 0 or 1 },
+			{ border, "Transparency", show and 0.18 or 1 },
+			{ titleLabel, "TextTransparency", show and 0 or 1 },
+			{ body, "GroupTransparency", show and 0 or 1 },
+		}
+		if subtitleLabel then
+			table.insert(list, { subtitleLabel, "TextTransparency", show and 0 or 1 })
+		end
+		if winShadow then
+			table.insert(list, { winShadow, "Transparency", show and (tonumber(opts.shadowTransparency) or 0.25) or 1 })
+		end
+		for i = 1, #headBtns do
+			local b = headBtns[i]
+			local hov = show and b.hov
+			table.insert(list, { b.b, "BackgroundTransparency", hov and 0.85 or 1 })
+			table.insert(list, { b.st, "Transparency", hov and 0 or (show and 0.3 or 1) })
+			table.insert(list, { b.ic, "ImageTransparency", show and 0 or 1 })
+		end
+		if show then
+			table.insert(list, { bar, "BackgroundTransparency", barActive and 0 or DRAG_BAR_A })
+		else
+			barActive = false
+			table.insert(list, { bar, "BackgroundTransparency", 1 })
+			table.insert(list, { bar, "Size", UDim2.fromOffset(barW, DRAG_H) })
+		end
+		return list
+	end
+
+	local function setFade(show, info, cb)
+		cancelFades()
+		vis = show
+		info = info or FADE
+		local list = fadeTargets(show)
+		for i = 1, #list do
+			local e = list[i]
+			local t = tween(e[1], info, { [e[2]] = e[3] })
+			if t then
+				table.insert(fadeTws, t)
+			end
+		end
+		if cb then
+			task.delay(info.Time, cb)
+		end
+	end
+
+	closeWindow = function()
+		if closing or destroyed then
+			return
+		end
+		closing = true
+		if type(opts.onClose) == "function" then
+			pcall(opts.onClose)
+		end
+		setFade(false, FADE, function()
+			if ui then
+				ui:Destroy()
+			end
+		end)
+	end
+
+	-- 2.2 · cabecera: titulo (con subtitulo opcional) y los
+	-- botones de minimizar y cerrar con sus adhesivos
+	local header = create("Frame", {
+		Name = "Header",
+		Size = UDim2.new(1, 0, 0, HEADER_H),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 14,
+	}, main)
+
+	-- zona de arrastre por la cabecera (no tapa los botones)
+	headerDrag = create("TextButton", {
+		Name = "HeaderDrag",
+		Size = UDim2.new(1, -94, 1, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 14,
+	}, header)
+
+	titleLabel = create("TextLabel", {
+		Name = "Title",
+		Position = UDim2.fromOffset(16, subtitle and 6 or 0),
+		Size = subtitle and UDim2.new(1, -104, 0, 16) or UDim2.new(1, -104, 1, 0),
+		BackgroundTransparency = 1,
+		Font = FONT_BOLD,
+		Text = title,
+		TextColor3 = WHITE,
+		TextTransparency = 1, -- la trae el fade
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 15,
+	}, header)
+
+	if subtitle then
+		subtitleLabel = create("TextLabel", {
+			Name = "Subtitle",
+			Position = UDim2.fromOffset(16, 23),
+			Size = UDim2.new(1, -104, 0, 14),
+			BackgroundTransparency = 1,
+			Font = FONT_BODY,
+			Text = subtitle,
+			TextColor3 = TEXT_DIM,
+			TextTransparency = 1, -- la trae el fade
+			TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 15,
+		}, header)
+	end
+
+	-- botones de 26 con anillo fino, brillo diagonal y adhesivo
+	local function makeHeaderButton(btnName, image, xFromRight, isClose)
+		local btn = create("TextButton", {
+			Name = btnName,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, xFromRight, 0.5, 0),
+			Size = UDim2.fromOffset(26, 26),
+			BackgroundColor3 = WHITE,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			ClipsDescendants = true,
+			ZIndex = 15,
+		}, header)
+		round(UDim.new(1, 0), btn)
+
+		local st = create("UIStroke", {
+			Name = "Stroke",
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Color = Color3.fromRGB(210, 210, 225),
+			Thickness = 1.2,
+			Transparency = 1,        -- la trae el fade
+		}, btn)
+		create("UIGradient", {
+			Name = "Glint",
+			Rotation = -22,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.466, 0),
+				NumberSequenceKeypoint.new(0.947, 0.906),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}, st)
+
+		local ic = create("ImageLabel", {
+			Name = "Icon",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(13, 13),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = image,
+			ImageColor3 = WHITE,
+			ImageTransparency = 1,     -- la trae el fade
+			ScaleType = Enum.ScaleType.Fit,
+			ZIndex = 16,
+		}, btn)
+
+		local state = { b = btn, st = st, ic = ic, hov = false }
+		table.insert(headBtns, state)
+
+		bus:track(btn.MouseEnter:Connect(function()
+			state.hov = true
+			if not vis or closing then
+				return
+			end
+			tween(btn, FAST, { BackgroundTransparency = 0.85 })
+			tween(st, FAST, { Color = WHITE, Transparency = 0 })
+			if isClose then
+				tween(ic, FAST, { ImageColor3 = Color3.fromRGB(255, 60, 60) })
+			end
+		end))
+		bus:track(btn.MouseLeave:Connect(function()
+			state.hov = false
+			if not vis or closing then
+				return
+			end
+			tween(btn, FAST, { BackgroundTransparency = 1 })
+			tween(st, FAST, { Color = Color3.fromRGB(210, 210, 225), Transparency = 0.3 })
+			if isClose then
+				tween(ic, FAST, { ImageColor3 = WHITE })
+			end
+		end))
+		bus:track(btn.InputBegan:Connect(function(input)
+			local t = input.UserInputType
+			if (t == MOUSE1 or t == TOUCH) and vis and not closing then
+				tween(btn, FAST, { Size = UDim2.fromOffset(23, 23) })
+			end
+		end))
+		bus:addRelease(function()
+			if destroyed then
+				return
+			end
+			tween(btn, FAST, { Size = UDim2.fromOffset(26, 26) })
+		end)
+		return btn, ic
+	end
+
+	-- cerrar (X) y minimizar (- / +): con sus adhesivos
+	minBtn, minIcon = makeHeaderButton("MinimizeBtn", ICON_MIN, -58, false)
+	local closeBtn = makeHeaderButton("CloseBtn", ICON_CLOSE, -24, true)
+
+	bus:track(minBtn.MouseButton1Click:Connect(function()
+		if not vis or closing then
+			return
+		end
+		if setMinimized then
+			setMinimized(not minimized)
+		end
+	end))
+	bus:track(closeBtn.MouseButton1Click:Connect(function()
+		closeWindow()
+	end))
+
+	-- 2.3 · cuerpo: apartados + contenido. Es un CanvasGroup
+	-- para que todo entre y salga con un solo tween de fade;
+	-- se oculta entero al minimizar.
+	body = create("CanvasGroup", {
+		Name = "Body",
+		Position = UDim2.new(0, 0, 0, HEADER_H),
+		Size = UDim2.new(1, 0, 1, -HEADER_H),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		GroupTransparency = 1, -- lo trae el fade
+		ZIndex = 13,
+	}, main)
+
+	-- 2.4 · arrastre: deltas 1:1 en pixeles sobre el componente
+	-- Offset de Position (esquina superior izquierda). NUNCA se
+	-- reescribe Position al agarrar: asi la ventana no salta.
+	local dragState = nil
+	local posTween = nil
+
+	local function clampPos(x, y)
 		local vs = getViewport()
-		local asz = shell.AbsoluteSize
-		local hw = asz.X * 0.5
-		local hh = asz.Y * 0.5
-		if cx < hw then
-			cx = hw
-		elseif cx > vs.X - hw then
-			cx = vs.X - hw
+		if vs.X <= 0 or vs.Y <= 0 then
+			return x, y
 		end
-		if cy < hh then
-			cy = hh
-		elseif cy > vs.Y - hh then
-			cy = vs.Y - hh
-		end
-		return cx, cy
+		-- la ralla cuelga DRAG_H bajo el borde: se reserva ese
+		-- hueco para que no se corte contra el borde inferior
+		local mh = main.Size.Y.Offset + DRAG_H + MARGIN
+		x = math.clamp(x, MARGIN, math.max(MARGIN, vs.X - main.Size.X.Offset - MARGIN))
+		y = math.clamp(y, MARGIN, math.max(MARGIN, vs.Y - mh - MARGIN))
+		return x, y
 	end
 
 	local function beginDrag(input)
-		if dragState then
+		if closing or destroyed or dragState then
 			return
 		end
-		local abs = shell.AbsolutePosition
-		local asz = shell.AbsoluteSize
-		local cx = abs.X + asz.X * 0.5
-		local cy = abs.Y + asz.Y * 0.5
-		-- pasa a coordenadas absolutas para moverla libremente
-		shell.Position = UDim2.fromOffset(cx, cy)
-		dragState = { cx = cx, cy = cy, mx = input.Position.X, my = input.Position.Y, moved = false }
+		if posTween then
+			pcall(function() posTween:Cancel() end)
+			posTween = nil
+		end
+		local px = main.Position.X.Offset
+		local py = main.Position.Y.Offset
+		dragState = {
+			mx = input.Position.X,
+			my = input.Position.Y,
+			lx = input.Position.X,
+			ly = input.Position.Y,
+			px = px,
+			py = py,
+			tx = px,
+			ty = py,
+			vx = 0,
+			vy = 0,
+			moved = false,
+		}
 	end
 
 	local function moveDrag(input)
@@ -1113,100 +1231,155 @@ function FlowLib:Create(opts)
 				return
 			end
 		end
-		local nx, ny = clampCenter(st.cx + dx, st.cy + dy)
-		shell.Position = UDim2.fromOffset(nx, ny)
+		-- velocidad = ultimo desplazamiento (para la inercia)
+		st.vx = input.Position.X - st.lx
+		st.vy = input.Position.Y - st.ly
+		st.lx = input.Position.X
+		st.ly = input.Position.Y
+		-- posicion deseada = inicio + delta total, recortada
+		local nx, ny = clampPos(st.px + dx, st.py + dy)
+		st.tx, st.ty = nx, ny
+		posTween = tween(main, DRAG_TWEEN, { Position = UDim2.fromOffset(nx, ny) })
+	end
+
+	local function endDrag()
+		local st = dragState
+		dragState = nil
+		if not st then
+			return
+		end
+		if not st.moved then
+			-- clic sin arrastrar sobre la cabecera = restaurar
+			if minimized and setMinimized then
+				setMinimized(false)
+			end
+			return
+		end
+		-- inercia: deslizamiento proporcional al ultimo delta
+		local nx, ny = clampPos(st.tx + st.vx * INERTIA_M, st.ty + st.vy * INERTIA_M)
+		posTween = tween(main, INERTIA_T, { Position = UDim2.fromOffset(nx, ny) })
 	end
 
 	bus:addDrag(moveDrag)
-	bus:addRelease(function()
-		local st = dragState
-		dragState = nil
-		-- clic sin arrastrar sobre la cabecera = restaurar
-		if st and not st.moved and minimized and setMinimized then
-			setMinimized(false)
-		end
-	end)
+	bus:addRelease(endDrag)
 
-	headerDrag.InputBegan:Connect(function(input)
+	bus:track(headerDrag.InputBegan:Connect(function(input)
 		local t = input.UserInputType
 		if t == MOUSE1 or t == TOUCH then
 			beginDrag(input)
 		end
-	end)
+	end))
 
-	-- 2.1 · barra de arrastre (arriba al centro): tamano FIJO
-	-- como en LIBB, con contorno inferior en degradado y sombra;
-	-- solo se ilumina al pasarle el cursor (no crece)
-	local dragBar = create("Frame", {
+	-- 2.5 · barra de arrastre: FUERA de la ventana, colgando
+	-- debajo del borde (hueco DRAG_GAP). En reposo tenue; al
+	-- pasar el cursor se ensancha (ancho + 14) y se opaca.
+	barW = math.clamp(math.floor(width * 0.2), 52, 96)
+	wideW = barW + 14
+
+	bar = create("Frame", {
 		Name = "DragBar",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 5),
-		Size = UDim2.fromOffset(DRAG_W, DRAG_H),
+		Position = UDim2.fromOffset(0, 0), -- la fija syncBar
+		Size = UDim2.fromOffset(barW, DRAG_H),
 		BackgroundColor3 = WHITE,
-		BackgroundTransparency = DRAG_TRANS,
+		BackgroundTransparency = 1,        -- la trae el fade
 		BorderSizePixel = 0,
-		Active = true,
-		ZIndex = 6,
-	}, window)
-	round(UDim.new(1, 0), dragBar)
+		ZIndex = 12,
+	}, gui)
+	round(UDim.new(1, 0), bar)
 
-	local barStroke = create("UIStroke", {
-		Name = "BarContour",
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Color = WHITE,
-		Thickness = 1,
-		Transparency = 0.45,
-	}, dragBar)
-	create("UIGradient", {
-		Rotation = 90,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.55, 1),
-			NumberSequenceKeypoint.new(0.85, 0.5),
-			NumberSequenceKeypoint.new(1, 0.2),
-		}),
-	}, barStroke)
-	local barShadow = attachBlur(dragBar, 6, 0.4, UDim2.new(0, 0, 0, 1), BLACK)
-	if barShadow then
-		pcall(function() barShadow.ShowBehindParent = true end)
+	-- zona de hover/arrastre mas grande que la barra (22 px)
+	barHit = create("TextButton", {
+		Name = "DragHit",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(wideW + 24, 22),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 13,
+	}, gui)
+
+	-- la barra sigue a la ventana (Position/Size en offset)
+	syncBar = function()
+		if not main or not bar then
+			return
+		end
+		local cx = main.Position.X.Offset + math.floor(main.Size.X.Offset * 0.5)
+		local by = main.Position.Y.Offset + main.Size.Y.Offset + DRAG_GAP
+		bar.Position = UDim2.fromOffset(cx, by)
+		barHit.Position = UDim2.fromOffset(cx, by + math.floor(DRAG_H * 0.5))
 	end
 
-	dragBar.MouseEnter:Connect(function()
-		if minimized or closing then
+	local function setBar(act, info)
+		barActive = act
+		tween(bar, info or FAST, {
+			Size = UDim2.fromOffset(act and wideW or barW, DRAG_H),
+			BackgroundTransparency = act and 0 or DRAG_BAR_A,
+		})
+	end
+
+	bus:track(barHit.MouseEnter:Connect(function()
+		if closing or destroyed then
 			return
 		end
-		tween(dragBar, FAST, { BackgroundTransparency = DRAG_TRANS_HOVER })
-		tween(barStroke, FAST, { Transparency = 0.15 })
-	end)
-	dragBar.MouseLeave:Connect(function()
-		if minimized then
-			tween(dragBar, FAST, { BackgroundTransparency = 1 })
-			tween(barStroke, FAST, { Transparency = 1 })
+		setBar(true, FAST)
+	end))
+	bus:track(barHit.MouseLeave:Connect(function()
+		if closing or destroyed then
 			return
 		end
-		tween(dragBar, FAST, { BackgroundTransparency = DRAG_TRANS })
-		tween(barStroke, FAST, { Transparency = 0.45 })
-	end)
-	dragBar.InputBegan:Connect(function(input)
+		setBar(false, FAST)
+	end))
+	bus:track(barHit.InputBegan:Connect(function(input)
 		local t = input.UserInputType
-		if (t == MOUSE1 or t == TOUCH) and not minimized then
+		if (t == MOUSE1 or t == TOUCH) and not closing then
 			beginDrag(input)
 		end
-	end)
+	end))
+
+	syncBar()
+	bus:track(main:GetPropertyChangedSignal("Position"):Connect(syncBar))
+	bus:track(main:GetPropertyChangedSignal("Size"):Connect(syncBar))
 
 	setMinimized = function(m)
 		if closing or destroyed or minimized == m then
 			return
 		end
 		minimized = m
-		if m then
-			tween(dragBar, MED, { BackgroundTransparency = 1 })
-			tween(barStroke, MED, { Transparency = 1 })
-		else
-			tween(dragBar, MED, { BackgroundTransparency = DRAG_TRANS })
-			tween(barStroke, MED, { Transparency = 0.45 })
+		-- adhesivo: minimizar <-> maximizar
+		if minIcon then
+			minIcon.Image = m and ICON_MAX or ICON_MIN
 		end
-		tween(shell, RESIZE, { Size = UDim2.fromOffset(width, m and MIN_H or height) })
+		-- corta el arrastre y el tween de tamano anterior
+		if posTween then
+			pcall(function() posTween:Cancel() end)
+			posTween = nil
+		end
+		if sizeTween then
+			pcall(function() sizeTween:Cancel() end)
+			sizeTween = nil
+		end
+		if m then
+			body.Visible = false
+			sizeTween = tween(main, MIN_T, { Size = UDim2.fromOffset(width, MIN_H) })
+			if mainCorner then
+				tween(mainCorner, MIN_T, { CornerRadius = UDim.new(0, math.floor(MIN_H * 0.5)) })
+			end
+		else
+			sizeTween = tweenOnce(main, MIN_T, { Size = UDim2.fromOffset(width, height) }, function(status)
+				if status == "Cancelled" then
+					return
+				end
+				if not minimized and not closing and body then
+					body.Visible = true
+				end
+			end)
+			if mainCorner then
+				tween(mainCorner, MIN_T, { CornerRadius = UDim.new(0, CORNER_WINDOW) })
+			end
+		end
 	end
 
 	-- scrollbar custom fino (riel + pulgar arrastrable)
@@ -1305,26 +1478,25 @@ function FlowLib:Create(opts)
 		return update
 	end
 
-	-- 2.4 · apartados: pildora horizontal con adhesivo arriba
+	-- 2.6 · apartados: pildora horizontal con adhesivo arriba
 	-- (centro) y el nombre abajo, dentro de la pildora
 	local content = create("Frame", {
 		Name = "Content",
-		Position = UDim2.new(0, 0, 0, HEADER_H + TAB_STRIP_H),
-		Size = UDim2.new(1, 0, 1, -(HEADER_H + TAB_STRIP_H + 8)),
+		Position = UDim2.new(0, 0, 0, TAB_STRIP_H),
+		Size = UDim2.new(1, 0, 1, -(TAB_STRIP_H + 8)),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		ZIndex = 2,
-	}, window)
+	}, body)
 
 	local tabStrip = create("Frame", {
 		Name = "TabStrip",
-		Position = UDim2.new(0, 0, 0, HEADER_H),
 		Size = UDim2.new(1, 0, 0, TAB_STRIP_H),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 3,
-	}, window)
+	}, body)
 	local tabScroll = create("ScrollingFrame", {
 		Name = "Scroll",
 		Size = UDim2.fromScale(1, 1),
@@ -1378,8 +1550,8 @@ function FlowLib:Create(opts)
 		local pill = create("TextButton", {
 			Name = "Tab",
 			Size = UDim2.fromOffset(TAB_W, TAB_H),
-			BackgroundColor3 = WHITE,
-			BackgroundTransparency = 0.75,
+			BackgroundColor3 = TAB_BG,      -- negro solido +2%
+			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
 			Text = "",
 			AutoButtonColor = false,
@@ -1393,8 +1565,20 @@ function FlowLib:Create(opts)
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			Color = WHITE,
 			Thickness = 1,
-			Transparency = 1,
+			Transparency = 0.25,
 		}, pill)
+		-- contorno blanco SOLO por debajo y por las 2 esquinas
+		-- inferiores (arriba invisible): degradado sobre el stroke
+		create("UIGradient", {
+			Name = "BottomContour",
+			Rotation = 90,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.55, 1),
+				NumberSequenceKeypoint.new(0.85, 0.45),
+				NumberSequenceKeypoint.new(1, 0),
+			}),
+		}, pillStroke)
 
 		local icon = nil
 		local iconIsImage = false
@@ -1480,14 +1664,23 @@ function FlowLib:Create(opts)
 
 		local selected = false
 		local function paint(hover)
-			local bg = 0.75
+			-- fondo negro solido: base +2%, hover y activo un
+			-- pelin mas claros; el contorno blanco de abajo
+			-- siempre se ve (mas nitido al seleccionar)
+			local bg = TAB_BG
 			if selected then
-				bg = 0.55
+				bg = TAB_BG_ACTIVE
 			elseif hover then
-				bg = 0.65
+				bg = TAB_BG_HOVER
 			end
-			tween(pill, MED, { BackgroundTransparency = bg })
-			tween(pillStroke, MED, { Transparency = selected and 0.45 or 1 })
+			tween(pill, MED, { BackgroundColor3 = bg, BackgroundTransparency = 0 })
+			local strokeT = 0.25
+			if selected then
+				strokeT = 0
+			elseif hover then
+				strokeT = 0.1
+			end
+			tween(pillStroke, MED, { Transparency = strokeT })
 			local txt = selected and 0 or (hover and 0.15 or 0.35)
 			tween(lbl, MED, { TextTransparency = txt })
 			if iconIsImage then
@@ -1545,7 +1738,7 @@ function FlowLib:Create(opts)
 	-- PARTE 6 · API publica (handle devuelto por Create)
 	-- -------------------------------------------------------
 	ui = {}
-	ui.Object = shell
+	ui.Object = main
 	ui.Gui = gui
 	ui.Tabs = tabs
 
@@ -1583,7 +1776,10 @@ function FlowLib:Create(opts)
 		gui.Enabled = false
 	end
 	function ui:SetPosition(cx, cy)
-		shell.Position = UDim2.fromOffset(cx, cy)
+		main.Position = UDim2.fromOffset(cx, cy)
+		if syncBar then
+			syncBar()
+		end
 	end
 	function ui:Close()
 		closeWindow()
@@ -1612,14 +1808,11 @@ function FlowLib:Create(opts)
 		_G[singletonKey] = ui
 	end
 
-	-- entra con fade: un solo tween (CanvasGroup) para todo
-	task.defer(function()
-		if not destroyed then
-			fadeTo(0, FADE)
-		end
-	end)
+	-- entra con fade: todos los elementos a la vez
+	setFade(true, FADE)
 
 	return ui
 end
 
 return FlowLib
+
