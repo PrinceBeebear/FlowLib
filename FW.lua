@@ -835,8 +835,9 @@ buildPart, buildToggle, buildSlider = makePart, makeToggle, makeSlider
 ------------------------------------------------------------
 -- Incluye: 2.1 base (fondo en degradado, sombra y borde
 -- solo abajo), 2.2 cabecera (titulo + botones con sus
--- adhesivos), 2.3 cuerpo (apartados y contenido) y 2.4
--- arrastre con inercia y barra fuera de la ventana.
+-- adhesivos), 2.3 cuerpo (apartados y contenido), 2.4
+-- arrastre con inercia, 2.5 ralla (arriba o abajo, una sola
+-- forma) y 2.6 isla dinamica (la X).
 function FlowLib:Create(opts)
 	opts = opts or {}
 	local title = opts.title or "Flow"
