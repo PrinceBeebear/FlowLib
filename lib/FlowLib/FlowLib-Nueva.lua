@@ -20,11 +20,12 @@
  reposo y BLANCO al tocarla o mantenerla, y se queda en
  blanco mientras este activada), se mueve SUAVE y su
  sombra es SOLO de la perilla (la fila nunca cambia de
- color); y slider mas alto con pista gris oscura (el
+ color); y slider con pista gris oscura de 14 px (el
  camino) y PROGRESO de extremos redondeados con degradado
- negro -> blanco, que crece con el valor siguiendo el
- centro del boton (pastilla un poco transparente y con
- sombra como la del toggle).
+ ESTATICO negro -> blanco (no se estira: la barra solo se
+ rellena), que crece con el valor siguiendo el centro del
+ boton (pastilla GRIS OSCURA de 26x16, un poco transparente
+ y con sombra como la del toggle).
  Los apartados, al activarse, no se ponen de color solido:
  se ponen blancos al 25% de opacidad, con texto y
  adhesivos en negro.
@@ -72,6 +73,23 @@ local SWITCH_ON = Color3.fromRGB(150, 150, 150)
 local BAR_TRACK = Color3.fromRGB(46, 46, 50)     -- capa de abajo: gris oscuro (el camino)
 local BAR_FILL_A = Color3.fromRGB(0, 0, 0)       -- progreso: extremo izquierdo (negro)
 local BAR_FILL_B = Color3.fromRGB(255, 255, 255) -- progreso: extremo derecho (blanco)
+
+-- Color3 va en 0..1 dentro de Roblox y en 0..255 en los stubs
+-- de prueba: COLOR_255 convierte al rango que espera fromRGB
+local COLOR_255 = 255 / Color3.fromRGB(255, 255, 255).R
+
+-- Color del extremo DERECHO del progreso. El degradado es
+-- ESTATICO: negro a la izquierda y blanco a la derecha de la
+-- pista COMPLETA, asi que al crecer la barra solo se ve el
+-- trozo que le toca (no se estira, solo se rellena).
+local function fillEnd(t)
+	local a, b = BAR_FILL_A, BAR_FILL_B
+	return Color3.fromRGB(
+		(a.R + (b.R - a.R) * t) * COLOR_255,
+		(a.G + (b.G - a.G) * t) * COLOR_255,
+		(a.B + (b.B - a.B) * t) * COLOR_255
+	)
+end
 
 	-- Fondo de la ventana (tu script): negro muy oscuro arriba
 	-- que aclara un poco hacia abajo (degradado rot 90).
@@ -185,6 +203,8 @@ local BIND_W = 64              -- ancho del boton
 local BIND_R = 8               -- radio (poco redondeado)
 local BIND_ICON_A = 0.1        -- adhesivo al 10% en reposo
 local BIND_UNBIND_W = 26       -- ancho del boton X
+local BIND_GAP = 10            -- hueco entre el BIND y el switch
+local BIND_X_GAP = 8           -- hueco entre la X y el BIND
 local BIND_DOT = 5             -- tamano de los puntitos
 local BIND_DOT_GAP = 8         -- separacion entre puntitos
 local BIND_DOT_UP = 4          -- altura del rebote
@@ -194,13 +214,13 @@ local BIND_HOVER = Color3.fromRGB(78, 78, 78)
 -- que LIBB): solo limite MINIMO, sin maximo
 local RESIZE_MIN_W, RESIZE_MIN_H = 180, 150
 
--- Slider (marco de 48, pista de 10 y pastilla de 22x14 que
--- crece a 28x18 al presionar; la pastilla lleva sombra como
--- la del toggle)
+-- Slider (marco de 48, pista de 14 y pastilla de 26x16 que
+-- crece a 32x20 al presionar; la pastilla es GRIS OSCURO como
+-- el toggle apagado y lleva la MISMA sombra que la del toggle)
 local ROW_SLIDER_H = 48
-local SLIDER_TRACK_H = 10
-local SLIDER_KNOB_W, SLIDER_KNOB_H = 22, 14
-local SLIDER_KNOB_PRESS_W, SLIDER_KNOB_PRESS_H = 28, 18
+local SLIDER_TRACK_H = 14
+local SLIDER_KNOB_W, SLIDER_KNOB_H = 26, 16
+local SLIDER_KNOB_PRESS_W, SLIDER_KNOB_PRESS_H = 32, 20
 
 -- Animaciones (Quart: estilo Apple/iOS; el slider sigue al
 -- cursor con un tween corto y lineal, como en LIBB)
@@ -650,13 +670,14 @@ local function makeToggle(bus, parent, opts, order)
 		bindCallback = o.callback
 
 		-- la etiqueta se estrecha para dejar sitio a [X][BIND]
-		label.Size = UDim2.new(1, -240, 1, 0)
+		-- (termina 8 px antes de la X)
+		label.Size = UDim2.new(1, -196, 1, 0)
 
 		-- X de desasignar (misma X que la de cerrar la ventana)
 		unbindBtn = create("TextButton", {
 			Name = "UnbindBtn",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, -159, 0.5, 0),
+			Position = UDim2.new(1, -163, 0.5, 0),
 			Size = UDim2.fromOffset(BIND_UNBIND_W, TOGGLE_H),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
@@ -680,11 +701,12 @@ local function makeToggle(bus, parent, opts, order)
 		}, unbindBtn)
 
 		-- boton BIND: pildora MENOS redondeada que el switch
-		-- (radio 8) y del mismo alto (26)
+		-- (radio 8) y del mismo alto (26). Hueco de 10 px con el
+		-- switch: NO se pega ni se solapa con el toggle
 		bindBtn = create("TextButton", {
 			Name = "BindBtn",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, -60, 0.5, 0),
+			Position = UDim2.new(1, -110, 0.5, 0),
 			Size = UDim2.fromOffset(BIND_W, TOGGLE_H),
 			BackgroundColor3 = SWITCH_OFF,
 			BorderSizePixel = 0,
@@ -827,12 +849,14 @@ end
 ------------------------------------------------------------
 -- PARTE 5 · Elemento · Slider (copia de LIBB:AddSlider)
 ------------------------------------------------------------
--- Marco de 48 con hairline (fondo transparente). Pista de 10 px
+-- Marco de 48 con hairline (fondo transparente). Pista de 14 px
 -- gris OSCURA (el camino) con encima el PROGRESO de extremos
--- redondeados y degradado negro -> blanco, que crece con el
--- valor hasta el CENTRO del boton. Pastilla blanca de 22x14,
--- un poco transparente, con la MISMA sombra que la del toggle;
--- al presionar se hace aun mas transparente y crece a 28x18.
+-- redondeados y degradado ESTATICO negro -> blanco (no se
+-- estira: el color derecho es el que toca en esa posicion),
+-- que crece con el valor hasta el CENTRO del boton. Pastilla
+-- GRIS OSCURA de 26x16, un poco transparente, con la MISMA
+-- sombra que la del toggle; al presionar se pone mas solida y
+-- crece a 32x20.
 local function makeSlider(bus, parent, opts, order)
 	opts = opts or {}
 	local name = opts.name or "Slider"
@@ -902,20 +926,20 @@ local function makeSlider(bus, parent, opts, order)
 	local track = create("Frame", {
 		Name = "Track",
 		Size = UDim2.new(1, -28, 0, SLIDER_TRACK_H),
-		Position = UDim2.new(0, 14, 1, -22),
+		Position = UDim2.new(0, 14, 1, -26),
 		BackgroundColor3 = BAR_TRACK,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 	}, row)
 	round(UDim.new(1, 0), track)
 
-	-- El degradado NO se estira: el Fill es una MASCARA (recorte)
-	-- del ancho del progreso; dentro hay una capa SIEMPRE del
-	-- ancho completo de la pista que lleva el UGradiente
+	-- El Fill tiene el MISMO ancho que el recorte, pero su
+	-- degradado se recalcula en render() para que sea el trozo
+	-- ESTATICO de la pista (asi no se estira al crecer)
 	local fillClip = create("Frame", {
 		Name = "FillClip",
 		Size = UDim2.fromOffset(0, SLIDER_TRACK_H),
-		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		ZIndex = 5,
@@ -931,8 +955,12 @@ local function makeSlider(bus, parent, opts, order)
 		BorderSizePixel = 0,
 		ZIndex = 5,
 	}, fillClip)
+	-- el redondeado lo pone el PROPIO Fill (ClipsDescendants
+	-- recorta en rectangulo, asi que la esquina redondeada
+	-- tiene que llevarla la capa que se ve)
+	round(UDim.new(1, 0), fill)
 
-	local _fillGrad = create("UIGradient", {
+	local fillGrad = create("UIGradient", {
 		Name = "ProgressGrad",
 		Rotation = 0,
 		Color = ColorSequence.new({
@@ -946,7 +974,9 @@ local function makeSlider(bus, parent, opts, order)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
 		Size = UDim2.fromOffset(SLIDER_KNOB_W, SLIDER_KNOB_H),
-		BackgroundColor3 = WHITE,
+		-- GRIS OSCURO como el toggle desactivado (para no
+		-- confundirla con el relleno blanco de la barra)
+		BackgroundColor3 = SWITCH_OFF,
 		BackgroundTransparency = 0.15, -- un poco transparente
 		BorderSizePixel = 0,
 		ZIndex = 6,
@@ -1027,6 +1057,12 @@ local function makeSlider(bus, parent, opts, order)
 			pcall(function() fillTween:Cancel() end)
 		end
 		fillTween = tween(fillClip, SLIDE, { Size = UDim2.fromOffset(fw, SLIDER_TRACK_H) })
+		-- el degradado NO se estira: el extremo derecho pasa a
+		-- ser el color que le toca en esa posicion de la pista
+		fillGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, BAR_FILL_A),
+			ColorSequenceKeypoint.new(1, fillEnd(pct)),
+		})
 		valueLabel.Text = formatValue(value)
 	end
 
@@ -1073,10 +1109,11 @@ local function makeSlider(bus, parent, opts, order)
 			return
 		end
 		pressing = on
-		-- al presionar la pastilla se hace MAS transparente y
-		-- se le ve el contorno (sin desaparecer del todo)
+		-- al presionar la pastilla se pone MAS solida (es
+		-- oscura: si se transparentara se fundiria con la pista)
+		-- y se le ve el contorno
 		tween(knob, FAST, {
-			BackgroundTransparency = on and 0.35 or 0.15,
+			BackgroundTransparency = on and 0.05 or 0.15,
 			Size = UDim2.fromOffset(
 				on and SLIDER_KNOB_PRESS_W or SLIDER_KNOB_W,
 				on and SLIDER_KNOB_PRESS_H or SLIDER_KNOB_H

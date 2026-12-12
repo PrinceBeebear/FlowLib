@@ -131,7 +131,8 @@ el clic si el toggle quedó activado. El cambio ocurre al **soltar el clic**.
 
 Cada toggle puede llevar una **tecla asignada** con
 `handle:Bind({ callback })`. El botón BIND es una píldora menos redondeada
-(radio 8, alto 26) a la izquierda del switch, con el adhesivo
+(radio 8, alto 26) a la izquierda del switch, con un **hueco de 10 px**
+(no se pega ni se solapa con el toggle), con el adhesivo
 `125441495300087` al 10 % (0 al pasar el cursor), **tres puntitos rebotando**
 mientras espera la tecla y el **nombre de la tecla** cuando está asignada.
 A su izquierda hay un botón **X** (solo visible con tecla) que la
@@ -151,12 +152,15 @@ fila solo de BIND.
 | `Set(v, silencioso)` | → number | Cambia el valor: recorta a `min`/`max` pero **no aplica el paso** (para restaurar un valor guardado tal cual). |
 | `Object` | Instance | El `TextButton` de la fila (avanzado). |
 
-Visual: marco de 48 px; pista de 10 px gris oscuro (el *camino*, fijo);
-encima el **progreso** de extremos redondeados con degradado **negro →
-blanco**, que crece hasta el **centro de la pastilla**; pastilla de 22 × 14,
-un poco transparente, con la misma sombra que la del toggle. Al presionar
-crece a 28 × 18 y se hace más transparente. La pista es la **hitbox**:
-pulsas en cualquier punto y salta a esa posición.
+Visual: marco de 48 px; pista de 14 px gris oscuro (el *camino*, fijo);
+encima el **progreso** de extremos redondeados (su propio `UICorner`:
+`ClipsDescendants` recorta en rectángulo) con degradado **estático**
+negro → blanco de la pista **completa**: no se estira, la barra solo se
+**rellena** hasta el **centro de la pastilla**; pastilla **gris oscuro**
+(`rgb(60, 60, 60)`, igual que el toggle desactivado) de 26 × 16, un poco
+transparente, con la misma sombra que la del toggle. Al presionar crece
+a 32 × 20 y se pone más sólida. La pista es la **hitbox**: pulsas en
+cualquier punto y salta a esa posición.
 
 ---
 

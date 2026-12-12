@@ -262,6 +262,14 @@ if bindHandle then
 	ok(bindHandle:Get() == nil, "BIND arranca sin tecla")
 	local btn = filaT and filaT:FindFirstChild("BindBtn")
 	ok(btn ~= nil, "el toggle tiene botón BIND")
+	local swT0 = filaT and filaT:FindFirstChild("Switch")
+	if btn and swT0 then
+		-- el BIND deja hueco con el switch (no se pega ni se
+		-- solapa con el toggle)
+		ok(btn.Position.X.Offset + btn.Size.X.Offset / 2
+			< swT0.Position.X.Offset - swT0.Size.X.Offset / 2,
+			"el BIND deja hueco con el toggle")
+	end
 	local unbind = filaT and filaT:FindFirstChild("UnbindBtn")
 	ok(unbind ~= nil and unbind.Visible == false,
 		"el botón X está oculto sin tecla asignada")
@@ -333,19 +341,32 @@ end
 local filaS = slider.Object
 ok(filaS.Size.Y.Offset == 48, "la fila del slider mide 48 px (mÃ¡s alta)")
 local trackS = filaS:FindFirstChild("Track")
-ok(trackS ~= nil and trackS.Size.Y.Offset == 10, "la pista del slider mide 10 px")
+ok(trackS ~= nil and trackS.Size.Y.Offset == 14, "la pista del slider mide 14 px")
 local fillClip = trackS and trackS:FindFirstChild("FillClip")
 local fillS = fillClip and fillClip:FindFirstChild("Fill")
 ok(fillS ~= nil, "el slider tiene su barra de progreso (Fill)")
 if fillS then
+	-- ClipsDescendants recorta en rectangulo: el redondeado
+	-- lo tiene que llevar la propia barra
+	ok(fillS:FindFirstChild("UICorner") ~= nil,
+		"la barra de progreso es redondeada (UICorner)")
 	local grad = fillS:FindFirstChild("ProgressGrad")
+	-- ColorSequenceKeypoint se llama .Value en Roblox; los
+	-- stubs antiguos lo llamaban .Color (se aceptan los dos)
 	local kp = grad ~= nil and grad.Color ~= nil and grad.Color.Keypoints or nil
+	local c1 = kp and kp[1] and (kp[1].Value or kp[1].Color) or nil
+	local c2 = kp and kp[2] and (kp[2].Value or kp[2].Color) or nil
 	local refN = Color3.fromRGB(0, 0, 0).R
 	local refB = Color3.fromRGB(255, 255, 255).R
-	ok(kp ~= nil and #kp == 2
-		and kp[1].Color.R == refN and kp[1].Color.G == refN and kp[1].Color.B == refN
-		and kp[2].Color.R == refB and kp[2].Color.G == refB and kp[2].Color.B == refB,
-		"degradado del progreso: negro a la izquierda y blanco a la derecha")
+	ok(c1 ~= nil and c1.R == refN and c1.G == refN and c1.B == refN,
+		"degradado del progreso: negro a la izquierda")
+	-- al 50% el extremo derecho NO llega a blanco: se ve el
+	-- trozo estatico de la pista (el degradado no se estira)
+	ok(c2 ~= nil
+		and math.abs(c2.R - refB * 0.5) < refB * 0.02
+		and math.abs(c2.G - refB * 0.5) < refB * 0.02
+		and math.abs(c2.B - refB * 0.5) < refB * 0.02,
+		"el degradado no se estira (derecha al 50%)")
 	local knobS = trackS:FindFirstChild("Knob")
 	ok(knobS ~= nil, "el slider tiene pastilla")
 	if knobS then
@@ -353,6 +374,8 @@ if fillS then
 			"la pastilla se centra en su ancla (sigue al botÃ³n)")
 		ok(math.abs(knobS.BackgroundTransparency - 0.15) < 1e-6,
 			"la pastilla es un poco transparente (0.15)")
+		ok(knobS.BackgroundColor3.R == Color3.fromRGB(60, 60, 60).R,
+			"la pastilla es gris oscuro (60,60,60)")
 		ok(knobS:FindFirstChild("UIShadow") ~= nil,
 			"la pastilla lleva sombra como la del toggle")
 	end
