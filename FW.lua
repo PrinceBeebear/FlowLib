@@ -16,16 +16,21 @@
  La X cierra la interfaz (fade de salida + destruccion).
  Los controles (toggle y slider) son copia directa de
  LIBB.lua: switch de 56x26 con perilla de 32x20 que NO
- crece al presionar (solo cambia de color: gris oscuro en
- reposo y BLANCO al tocarla o mantenerla, y se queda en
- blanco mientras este activada), se mueve SUAVE y su
- sombra es SOLO de la perilla (la fila nunca cambia de
- color); y slider con pista gris oscura de 14 px (el
- camino) y PROGRESO de extremos redondeados con degradado
- ESTATICO negro -> blanco (no se estira: la barra solo se
- rellena), que crece con el valor siguiendo el centro del
- boton (pastilla GRIS OSCURA de 26x16, un poco transparente
- y con sombra como la del toggle).
+ crece ni cambia al presionar (el color solo lo pone el
+ ESTADO: gris oscuro en reposo y BLANCO mientras este
+ activada), se mueve SUAVE y su sombra es SOLO de la
+ perilla (la fila nunca cambia de color); y slider SIN
+ recuadro, con pista gris oscura de 14 px (el camino) y
+ PROGRESO de extremos redondeados con degradado ESTATICO
+ negro -> blanco (no se estira: la barra solo se rellena),
+ que crece con el valor siguiendo el centro del boton
+ (pastilla BLANCA opaca de 26x16, fija al presionar, con
+ contorno visible y sombra como la del toggle).
+ Al minimizar la ventana no se convierte en pildora: se
+ convierte en una BARRA FINA pegada al borde SUPERIOR de
+ la pantalla (el icono la restaura). El tamano por defecto
+ de cada ventana es ademas su tamano MINIMO: se puede
+ agrandar, pero no encogerse mas de ese tamano.
  Los apartados, al activarse, no se ponen de color solido:
  se ponen blancos al 25% de opacidad, con texto y
  adhesivos en negro.
@@ -33,7 +38,7 @@
  Organizacion del archivo (por partes):
 
    PARTE 0 · Paleta, tipografia y constantes
-   PARTE 1 · Helpers de creacion (Create, Round, Hairline,
+   PARTE 1 · Helpers de creacion (Create, Round,
              Blur/Sombra, Tween, TweenOnce)
    PARTE 2 · Ventana (FlowLib:Create): 2.1 base + sombra +
              borde inferior, 2.2 cabecera (icono del script,
@@ -183,16 +188,15 @@ local TAB_ACTIVE_A = 0.25
 	local MARGIN = 14            -- margen minimo contra el borde
 
 -- Toggle (mismas medidas que LIBB: switch 56x26, perilla 32x20;
--- la perilla NUNCA cambia de tamano ni se pone blanca al
--- presionar: solo cambia de color al SOLTAR (gris oscuro en
--- reposo, BLANCA mientras este activada))
+-- la perilla NUNCA cambia de tamano ni de color al presionar/
+-- mantener: el color solo lo pone el ESTADO, gris oscuro en
+-- reposo y BLANCA mientras este activada)
 local ROW_TOGGLE_H = 36
 local TOGGLE_W, TOGGLE_H = 56, 26
 local TOGGLE_KNOB_W, TOGGLE_KNOB_H = 32, 20
 local KNOB_X_OFF, KNOB_X_ON = 19, 37
 local KNOB_OFF = Color3.fromRGB(40, 40, 40) -- perilla apagada
 local KNOB_A = 0.15          -- transparencia de la perilla
-local KNOB_A_PRESS = 0.05    -- al presionar: mas solida, sin ponerse blanca
 
 -- BIND: tecla asignada a un toggle (handle:Bind()). Pildora MENOS
 -- redondeada que el switch (radio 8) y del mismo alto (26). Dentro
@@ -211,16 +215,17 @@ local BIND_DOT_UP = 4          -- altura del rebote
 local BIND_HOVER = Color3.fromRGB(78, 78, 78)
 
 -- Redimensionado por la esquina inferior derecha (mismo adhesivo
--- que LIBB): solo limite MINIMO, sin maximo
-local RESIZE_MIN_W, RESIZE_MIN_H = 180, 150
+-- que LIBB): solo limite MINIMO, sin maximo. Ese minimo ES el
+-- tamano por defecto de la ventana (width/height de :Create):
+-- se puede agrandar, pero no encogerse mas de ahi.
 
--- Slider (marco de 48, pista de 14 y pastilla de 26x16 que
--- crece a 32x20 al presionar; la pastilla es GRIS OSCURO como
--- el toggle apagado y lleva la MISMA sombra que la del toggle)
+-- Slider (marco de 48 SIN recuadro, pista de 14 y pastilla
+-- BLANCA opaca de 26x16 que NO cambia al presionar; la
+-- pastilla lleva contorno visible y la MISMA sombra que la
+-- del toggle)
 local ROW_SLIDER_H = 48
 local SLIDER_TRACK_H = 14
 local SLIDER_KNOB_W, SLIDER_KNOB_H = 26, 16
-local SLIDER_KNOB_PRESS_W, SLIDER_KNOB_PRESS_H = 32, 20
 
 -- Animaciones (Quart: estilo Apple/iOS; el slider sigue al
 -- cursor con un tween corto y lineal, como en LIBB)
@@ -271,16 +276,9 @@ local function round(radius, parent)
 	return create("UICorner", { Name = "UICorner", CornerRadius = r }, parent)
 end
 
--- Contorno fino (hairline) blanco.
-local function hairline(parent, transparency, thickness)
-	return create("UIStroke", {
-		Name = "Hairline",
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Color = WHITE,
-		Thickness = thickness or 1,
-		Transparency = transparency or 0.9,
-	}, parent)
-end
+-- Contorno fino (hairline) blanco: se uso en el recuadro del
+-- slider; ahora ninguna fila lo lleva (quedo sin uso y se
+-- retiro para no dejar codigo muerto).
 
 -- Animacion rapida. Devuelve el Tween ya en marcha.
 local function tween(obj, info, props)
@@ -418,8 +416,8 @@ end
 -- Switch de 56x26 con perilla de 32x20. La fila NO se
 -- ilumina al encender: conserva siempre su color (gris
 -- oscuro en reposo, con sus tonos hover/press). La perilla
--- NO cambia de tamano al presionar: solo de COLOR (gris
--- oscuro en reposo, BLANCA al tocarla o mantenerla y blanca
+-- NO cambia de tamano ni de color al presionar o mantener:
+-- solo la cambia el ESTADO (gris oscuro en reposo, BLANCA
 -- mientras este activada) y se desplaza SUAVE. El cambio
 -- ocurre al soltar el clic.
 local function makeToggle(bus, parent, opts, order)
@@ -427,7 +425,6 @@ local function makeToggle(bus, parent, opts, order)
 	local name = opts.name or "Toggle"
 	local callback = opts.callback
 	local value = (opts.default == true)
-	local pressing = false
 
 	-- SIN recuadro: la fila es transparente (solo la etiqueta y
 	-- el switch sobre el fondo de la ventana); un cajon ancho con
@@ -488,26 +485,16 @@ local function makeToggle(bus, parent, opts, order)
 	-- (blur 6 al 60%, igual que la del slider)
 	attachBlur(knob, 6, 0.6, UDim2.new(0, 0, 0, 3), BLACK)
 
-	-- La perilla NUNCA se pone blanca al presionar: al mantener
-	-- el clic solo se pone un poco mas solida; el color blanco
-	-- lo pone el estado activado, al soltar el clic
+	-- La perilla NUNCA cambia al presionar: ni de tamano ni de
+	-- color (ni transparencia). El color solo lo pone el
+	-- ESTADO: gris oscuro en reposo, BLANCA mientras este
+	-- activada
 	local function knobPaint()
 		tween(knob, FAST, {
 			BackgroundColor3 = value and WHITE or KNOB_OFF,
-			BackgroundTransparency = pressing and KNOB_A_PRESS or KNOB_A,
+			BackgroundTransparency = KNOB_A,
 		})
 	end
-
-	local function setPressing(down)
-		if pressing == down then
-			return
-		end
-		pressing = down
-		knobPaint()
-	end
-	bus:addRelease(function()
-		setPressing(false)
-	end)
 
 	local function setValue(v, fire)
 		if value == v then
@@ -526,14 +513,6 @@ local function makeToggle(bus, parent, opts, order)
 		end
 		return value
 	end
-
-	bus:track(row.InputBegan:Connect(function(input)
-		local t = input.UserInputType
-		if t ~= MOUSE1 and t ~= TOUCH then
-			return
-		end
-		setPressing(true)
-	end))
 
 	-- como en LIBB: el toggle cambia al soltar el clic
 	bus:track(row.MouseButton1Click:Connect(function()
@@ -849,14 +828,13 @@ end
 ------------------------------------------------------------
 -- PARTE 5 · Elemento · Slider (copia de LIBB:AddSlider)
 ------------------------------------------------------------
--- Marco de 48 con hairline (fondo transparente). Pista de 14 px
--- gris OSCURA (el camino) con encima el PROGRESO de extremos
--- redondeados y degradado ESTATICO negro -> blanco (no se
--- estira: el color derecho es el que toca en esa posicion),
--- que crece con el valor hasta el CENTRO del boton. Pastilla
--- GRIS OSCURA de 26x16, un poco transparente, con la MISMA
--- sombra que la del toggle; al presionar se pone mas solida y
--- crece a 32x20.
+-- Marco de 48 SIN recuadro (fondo transparente, sin hairline).
+-- Pista de 14 px gris OSCURA (el camino) con encima el PROGRESO
+-- de extremos redondeados y degradado ESTATICO negro -> blanco
+-- (no se estira: el color derecho es el que toca en esa
+-- posicion), que crece con el valor hasta el CENTRO del boton.
+-- Pastilla BLANCA opaca de 26x16, FIJA al presionar, con
+-- contorno visible y la MISMA sombra que la del toggle.
 local function makeSlider(bus, parent, opts, order)
 	opts = opts or {}
 	local name = opts.name or "Slider"
@@ -885,8 +863,8 @@ local function makeSlider(bus, parent, opts, order)
 		LayoutOrder = order or 1,
 		ZIndex = 3,
 	}, parent)
-	round(10, row)
-	hairline(row, 0.9)
+	-- SIN recuadro: la fila no lleva borde ni redondeado (la
+	-- pastilla sobresalia del marco; ahora no hay marco)
 
 	create("TextLabel", {
 		Name = "Label",
@@ -974,10 +952,10 @@ local function makeSlider(bus, parent, opts, order)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
 		Size = UDim2.fromOffset(SLIDER_KNOB_W, SLIDER_KNOB_H),
-		-- GRIS OSCURO como el toggle desactivado (para no
-		-- confundirla con el relleno blanco de la barra)
-		BackgroundColor3 = SWITCH_OFF,
-		BackgroundTransparency = 0.15, -- un poco transparente
+		-- BLANCA y opaca (0 de transparencia), fija: no
+		-- cambia de tamano ni de color al presionar
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 6,
 	}, track)
@@ -985,12 +963,13 @@ local function makeSlider(bus, parent, opts, order)
 	-- sombra IGUAL que la de la perilla del toggle
 	-- (blur 6 al 60%, offset 3)
 	attachBlur(knob, 6, 0.6, UDim2.new(0, 0, 0, 3), BLACK)
-	local lens = create("UIStroke", {
+	-- contorno VISIBLE siempre (antes solo al presionar)
+	create("UIStroke", {
 		Name = "Lens",
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Color = WHITE,
 		Thickness = 1.4,
-		Transparency = 1,
+		Transparency = 0.25,
 	}, knob)
 
 	-- hitbox mas alta que la pista para agarrarla comodamente
@@ -1104,22 +1083,11 @@ local function makeSlider(bus, parent, opts, order)
 		setValue(v, true)
 	end
 
+	-- la pastilla es FIJA al presionar: ni tamano, ni color
+	-- ni transparencia cambian (solo se registra la pulsacion
+	-- para soltarla al dejar de arrastrar)
 	local function setLens(on)
-		if pressing == on then
-			return
-		end
 		pressing = on
-		-- al presionar la pastilla se pone MAS solida (es
-		-- oscura: si se transparentara se fundiria con la pista)
-		-- y se le ve el contorno
-		tween(knob, FAST, {
-			BackgroundTransparency = on and 0.05 or 0.15,
-			Size = UDim2.fromOffset(
-				on and SLIDER_KNOB_PRESS_W or SLIDER_KNOB_W,
-				on and SLIDER_KNOB_PRESS_H or SLIDER_KNOB_H
-			),
-		})
-		tween(lens, FAST, { Transparency = on and 0.15 or 1, Thickness = on and 1.6 or 1.4 })
 	end
 
 	bus:addRelease(function()
@@ -1287,6 +1255,9 @@ function FlowLib:Create(opts)
 	local setMinimized, closeWindow, syncBar, refreshBar = nil, nil, nil, nil
 	local resizing, resizeN = false, 0
 	local sizeTween = nil
+	-- posicion/tamano GUARDADOS antes de minimizar: la barra
+	-- fina se pega arriba y al restaurar vuelve a donde estaba
+	local minSX, minSY, minSW, minSH = nil, nil, nil, nil
 	local ui = nil
 
 	local function getViewport()
@@ -1604,11 +1575,13 @@ function FlowLib:Create(opts)
 			return x, y
 		end
 		-- con la ralla arriba ya no cuelga debajo (MARGIN cubre
-		-- ese hueco); si va abajo se reserva su sitio
+		-- ese hueco); si va abajo se reserva su sitio. La barra
+		-- fina minimizada puede pegarse al borde SUPERIOR (y = 0)
 		local extra = barBottom and (DRAG_H + DRAG_GAP) or 0
 		local mh = main.Size.Y.Offset + extra + MARGIN
+		local ymin = minimized and 0 or MARGIN
 		x = math.clamp(x, MARGIN, math.max(MARGIN, vs.X - main.Size.X.Offset - MARGIN))
-		y = math.clamp(y, MARGIN, math.max(MARGIN, vs.Y - mh - MARGIN))
+		y = math.clamp(y, ymin, math.max(ymin, vs.Y - mh - MARGIN))
 		return x, y
 	end
 
@@ -1663,6 +1636,11 @@ function FlowLib:Create(opts)
 		-- posicion deseada = inicio + delta total, recortada
 		local nx, ny = clampPos(st.px + dx, st.py + dy)
 		st.tx, st.ty = nx, ny
+		-- arrastrando la barra fina: la posicion de restaurar
+		-- es donde la dejes
+		if minimized then
+			minSX, minSY = nx, ny
+		end
 		posTween = tween(main, DRAG_TWEEN, { Position = UDim2.fromOffset(nx, ny) })
 	end
 
@@ -1683,6 +1661,9 @@ function FlowLib:Create(opts)
 		end
 		-- inercia: deslizamiento proporcional al ultimo delta
 		local nx, ny = clampPos(st.tx + st.vx * INERTIA_M, st.ty + st.vy * INERTIA_M)
+		if minimized then
+			minSX, minSY = nx, ny
+		end
 		posTween = tween(main, INERTIA_T, { Position = UDim2.fromOffset(nx, ny) })
 	end
 
@@ -1696,11 +1677,11 @@ function FlowLib:Create(opts)
 		end
 	end))
 
-	-- 2.5 · barra de arrastre: ARRIBA (dentro de la franja y
-	-- fuera arriba al minimizar) o ABAJO (colgando del borde),
-	-- segun opts.barPos. En reposo esta APAGADA: se enciende
-	-- solo cuando el cursor pasa por la ralla y se apaga en
-	-- cuanto se arrastra la ventana.
+	-- 2.5 · barra de arrastre: ARRIBA (siempre en el borde
+	-- superior de la ventana, tambien con la ventana minimizada)
+	-- o ABAJO (colgando del borde), segun opts.barPos. En reposo
+	-- esta APAGADA: se enciende solo cuando el cursor pasa por la
+	-- ralla y se apaga en cuanto se arrastra la ventana.
 	barW = math.clamp(math.floor(width * 0.2), 52, 96)
 	wideW = barW + 14
 
@@ -1730,9 +1711,10 @@ function FlowLib:Create(opts)
 	}, gui)
 
 	-- la barra sigue a la ventana (Position/Size en offset):
-	-- ARRIBA dentro de la franja (o fuera arriba al minimizar)
+	-- ARRIBA en el borde superior (siempre, tambien con la
+	-- ventana minimizada: no se sale por encima de la pantalla)
 	-- o ABAJO colgando del borde, segun opts.barPos. `info`
-	-- anima el cambio de lado (minimizar).
+	-- anima el cambio (minimizar/restaurar).
 	syncBar = function(info)
 		if not main or not bar or resizing then
 			return
@@ -1743,10 +1725,10 @@ function FlowLib:Create(opts)
 		if barBottom then
 			by = top + main.Size.Y.Offset + DRAG_GAP
 		else
+			-- siempre en el borde superior de la ventana: con la
+			-- ventana minimizada (pegada arriba) la ralla NO se
+			-- sale por encima del borde de la pantalla
 			by = top + DRAG_IN
-			if minimized then
-				by = top - DRAG_H - DRAG_GAP
-			end
 		end
 		local ph = UDim2.fromOffset(cx, by + math.floor(DRAG_H * 0.5))
 		if info then
@@ -1870,8 +1852,11 @@ function FlowLib:Create(opts)
 		end
 		local w = st.w + (input.Position.X - st.mx)
 		local h = st.h + (input.Position.Y - st.my)
-		w = math.max(RESIZE_MIN_W, w)
-		h = math.max(RESIZE_MIN_H, h)
+		-- limite MINIMO = el tamano por defecto de ESTA
+		-- ventana (width/height de :Create): se puede
+		-- agrandar, pero no encogerse mas de ahi
+		w = math.max(width, w)
+		h = math.max(height, h)
 		resizeN = resizeN + 1
 		tween(main, FAST, { Size = UDim2.fromOffset(w, h) })
 		syncBar()
@@ -1887,8 +1872,9 @@ function FlowLib:Create(opts)
 
 	-- franja de la ralla: con la ralla ARRIBA dentro de la
 	-- ventana, la cabecera y el cuerpo bajan stripH px; al
-	-- minimizar la ralla sale fuera y todo vuelve a subir. Con
-	-- la ralla abajo no hay franja (stripH = 0).
+	-- minimizar se quita la franja y todo vuelve a subir (la
+	-- barra fina lleva solo la cabecera). Con la ralla abajo no
+	-- hay franja (stripH = 0).
 	local function applyStrip(on, info)
 		local h = (on and stripH) or 0
 		local hdr = { Position = UDim2.fromOffset(0, h) }
@@ -1929,23 +1915,27 @@ function FlowLib:Create(opts)
 		end
 		resizeN = resizeN + 1
 		local myN = resizeN
-		-- la ralla cambia de lado (dentro <-> fuera arriba)
+		-- la ralla se queda en su sitio (borde de la ventana)
 		syncBar(MIN_T)
 		resizing = true
 		-- la cabecera y el cuerpo bajan/suben la franja
 		applyStrip(not m, MIN_T)
 		-- con la ventana minimizada el subtitulo NO se ve (la
-		-- pildora corta solo lleva el titulo)
+		-- barra fina solo lleva el titulo)
 		if subtitleLabel then
 			tween(subtitleLabel, MIN_T, { TextTransparency = m and 1 or 0 })
 		end
 		if m then
+			-- guarda donde estaba y como estaba para volver
 			body.Visible = false
-			-- la pildora minimizada es CORTA: ancho ajustado al
-			-- contenido y centrada donde estaba la ventana
-			local minW = math.max(RESIZE_MIN_W, math.min(width, 210))
-			local cx = main.Position.X.Offset + math.floor((width - minW) * 0.5)
-			sizeTween = tweenOnce(main, MIN_T, { Size = UDim2.fromOffset(minW, MIN_H) }, function(status)
+			minSX = main.Position.X.Offset
+			minSY = main.Position.Y.Offset
+			minSW = main.Size.X.Offset
+			minSH = main.Size.Y.Offset
+			-- BARRA FINA pegada al borde SUPERIOR de la
+			-- pantalla: mismo ancho que la ventana y Y = 0.
+			-- NO se convierte en pildora/isla ni se centra
+			sizeTween = tweenOnce(main, MIN_T, { Size = UDim2.fromOffset(minSW, MIN_H) }, function(status)
 				if resizeN == myN then
 					resizing = false
 					if status ~= "Cancelled" then
@@ -1953,12 +1943,14 @@ function FlowLib:Create(opts)
 					end
 				end
 			end)
-			tween(main, MIN_T, { Position = UDim2.fromOffset(cx, main.Position.Y.Offset) })
-			if mainCorner then
-				tween(mainCorner, MIN_T, { CornerRadius = UDim.new(1, 0) })
-			end
+			tween(main, MIN_T, { Position = UDim2.fromOffset(minSX, 0) })
 		else
-			sizeTween = tweenOnce(main, MIN_T, { Size = UDim2.fromOffset(width, height) }, function(status)
+			-- vuelve a la posicion y al tamano que tenia
+			local rw = minSW or width
+			local rh = minSH or height
+			local rx = minSX or main.Position.X.Offset
+			local ry = minSY or main.Position.Y.Offset
+			sizeTween = tweenOnce(main, MIN_T, { Size = UDim2.fromOffset(rw, rh) }, function(status)
 				if resizeN == myN then
 					resizing = false
 					if status ~= "Cancelled" then
@@ -1972,22 +1964,23 @@ function FlowLib:Create(opts)
 					body.Visible = true
 				end
 			end)
-			if mainCorner then
-				tween(mainCorner, MIN_T, { CornerRadius = UDim.new(0, CORNER_WINDOW) })
-			end
+			tween(main, MIN_T, { Position = UDim2.fromOffset(rx, ry) })
 		end
 	end
 
-	-- scrollbar custom fino (riel + pulgar arrastrable)
+	-- scrollbar custom al estilo LIBB: riel blanco al 95% de
+	-- 5 px, pulgar GRIS (200,200,200) al 55% arrastrable y
+	-- zona de clic en toda la pista (salta el scroll ahi)
 	local function attachScrollbar(scroll, host)
 		local trackS = create("Frame", {
 			Name = "ScrollTrack",
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, -6, 0, 6),
-			Size = UDim2.new(0, 3, 1, -12),
+			Size = UDim2.new(0, 5, 1, -12),
 			BackgroundColor3 = WHITE,
-			BackgroundTransparency = 0.93,
+			BackgroundTransparency = 0.95,
 			BorderSizePixel = 0,
+			Active = true,
 			ZIndex = 6,
 			Visible = false,
 		}, host)
@@ -1995,12 +1988,25 @@ function FlowLib:Create(opts)
 		local thumb = create("Frame", {
 			Name = "Thumb",
 			Size = UDim2.new(1, 0, 0, 40),
-			BackgroundColor3 = WHITE,
-			BackgroundTransparency = 0.6,
+			BackgroundColor3 = Color3.fromRGB(200, 200, 200),
+			BackgroundTransparency = 0.55,
 			BorderSizePixel = 0,
-			ZIndex = 7,
+			ZIndex = 9,
 		}, trackS)
 		round(UDim.new(1, 0), thumb)
+
+		-- zona de clic de la pista (grip como en LIBB): un
+		-- click salta el scroll ahi y arrastra desde el centro
+		local grip = create("TextButton", {
+			Name = "TrackHit",
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			Active = true,
+			ZIndex = 8,
+		}, trackS)
 
 		local function update()
 			local canvas = scroll.AbsoluteCanvasSize.Y
@@ -2011,7 +2017,7 @@ function FlowLib:Create(opts)
 				return
 			end
 			trackS.Visible = true
-			local th = math.max(28, trackH * math.min(1, visible / canvas))
+			local th = math.max(26, trackH * math.min(1, visible / canvas))
 			local maxScroll = canvas - visible
 			local p = 0
 			if maxScroll > 0 then
@@ -2048,11 +2054,21 @@ function FlowLib:Create(opts)
 		bus:track(scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(update))
 		bus:track(host:GetPropertyChangedSignal("AbsoluteSize"):Connect(update))
 
+		-- pulgar: se arrastra con el offset agarrado; la pista
+		-- (grip) salta el scroll ahi y sigue arrastrando desde
+		-- el centro del pulgar, como en LIBB
 		local thumbDrag = nil
 		thumb.InputBegan:Connect(function(input)
 			local t = input.UserInputType
 			if t == MOUSE1 or t == TOUCH then
 				thumbDrag = input.Position.Y - thumb.AbsolutePosition.Y
+			end
+		end)
+		grip.InputBegan:Connect(function(input)
+			local t = input.UserInputType
+			if t == MOUSE1 or t == TOUCH then
+				thumbDrag = thumb.AbsoluteSize.Y * 0.5
+				setFromY(input.Position.Y, thumbDrag)
 			end
 		end)
 		bus:addRelease(function()
@@ -2061,12 +2077,6 @@ function FlowLib:Create(opts)
 		bus:addDrag(function(input)
 			if thumbDrag then
 				setFromY(input.Position.Y, thumbDrag)
-			end
-		end)
-		trackS.InputBegan:Connect(function(input)
-			local t = input.UserInputType
-			if t == MOUSE1 or t == TOUCH then
-				setFromY(input.Position.Y, thumb.AbsoluteSize.Y * 0.5)
 			end
 		end)
 
@@ -2381,6 +2391,11 @@ function FlowLib:Create(opts)
 		gui.Enabled = false
 	end
 	function ui:SetPosition(cx, cy)
+		-- con la ventana minimizada, esa es la posicion de la
+		-- barra fina y tambien de la restauracion
+		if minimized then
+			minSX, minSY = cx, cy
+		end
 		main.Position = UDim2.fromOffset(cx, cy)
 		if syncBar then
 			syncBar()

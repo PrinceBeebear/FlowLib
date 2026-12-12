@@ -76,8 +76,8 @@ volumen:Set(80)                         -- recortado a min/max
 print(modoSeguro:Get(), volumen:Get())  -- true  80
 
 ui:SetTitle("Flow · jugando")           -- título en vivo
--- ui:Minimize()   -- colapsa a la cabecera
--- ui:Restore()    -- vuelve al tamaño completo
+-- ui:Minimize()   -- barra fina pegada arriba del todo
+-- ui:Restore()    -- vuelve a su posición y tamaño anteriores
 -- ui:Close()      -- fade de salida + destruye (lo que hace la X)
 ```
 
@@ -94,7 +94,7 @@ hacen lo mismo, creando una parte implícita.
 | --- | --- | --- | --- |
 | `title` | string | `"Flow"` | Título de la cabecera. |
 | `subtitle` | string | `nil` | Texto secundario bajo el título. |
-| `width` / `height` | number | 470 / 400 | Tamaño del marco, en píxeles. |
+| `width` / `height` | number | 470 / 400 | Tamaño del marco, en píxeles. Es además el **mínimo** de redimensión: se puede agrandar, pero no encogerse más de ese tamaño. |
 | `singleton` | string | `"FlowLib"` | Clave en `_G`: al crear, destruye la ventana anterior con esa clave. Pasa `false` para permitir varias a la vez. |
 | `onClose` | function | `nil` | Se ejecuta al cerrar (se llama con `pcall`). |
 | `barPos` | string | `"top"` | `"top"` o `"bottom"`: la ralla de arrastre se pone arriba o abajo. Solo una de las dos formas. (`opts.bar` también vale.) |
@@ -125,9 +125,10 @@ Grupo con título para ordenar los elementos dentro de un apartado.
 | `Object` | Instance | El `TextButton` de la fila (avanzado). |
 
 Visual: fila de 36 px **sin recuadro** (fondo transparente, solo la etiqueta
-y el switch); switch de 56 × 26; perilla de 32 × 20 que **no cambia de
-tamaño** — solo de color: gris oscuro en reposo apagada, **blanca** al soltar
-el clic si el toggle quedó activado. El cambio ocurre al **soltar el clic**.
+y el switch); switch de 56 × 26; perilla de 32 × 20 que **no cambia ni de
+tamaño ni de color al presionar o mantenerla**: gris oscuro en reposo y
+**blanca** solo cuando el toggle está **activado**. El cambio ocurre al
+**soltar el clic**.
 
 Cada toggle puede llevar una **tecla asignada** con
 `handle:Bind({ callback })`. El botón BIND es una píldora menos redondeada
@@ -152,15 +153,16 @@ fila solo de BIND.
 | `Set(v, silencioso)` | → number | Cambia el valor: recorta a `min`/`max` pero **no aplica el paso** (para restaurar un valor guardado tal cual). |
 | `Object` | Instance | El `TextButton` de la fila (avanzado). |
 
-Visual: marco de 48 px; pista de 14 px gris oscuro (el *camino*, fijo);
-encima el **progreso** de extremos redondeados (su propio `UICorner`:
-`ClipsDescendants` recorta en rectángulo) con degradado **estático**
-negro → blanco de la pista **completa**: no se estira, la barra solo se
-**rellena** hasta el **centro de la pastilla**; pastilla **gris oscuro**
-(`rgb(60, 60, 60)`, igual que el toggle desactivado) de 26 × 16, un poco
-transparente, con la misma sombra que la del toggle. Al presionar crece
-a 32 × 20 y se pone más sólida. La pista es la **hitbox**: pulsas en
-cualquier punto y salta a esa posición.
+Visual: fila de 48 px **sin recuadro** (sin hairline ni redondeado: la
+pastilla no se sale de nada porque no hay marco); pista de 14 px gris oscuro
+(el *camino*, fijo); encima el **progreso** de extremos redondeados (su
+propio `UICorner`: `ClipsDescendants` recorta en rectángulo) con degradado
+**estático** negro → blanco de la pista **completa**: no se estira, la barra
+solo se **rellena** hasta el **centro de la pastilla**; pastilla **blanca
+opaca** (`BackgroundTransparency 0`) de 26 × 16 con **contorno visible** y la
+misma sombra que la del toggle. Al presionar **no cambia nada** (es fija).
+La pista es la **hitbox**: pulsas en cualquier punto y salta a esa
+posición.
 
 ---
 
@@ -170,7 +172,7 @@ cualquier punto y salta a esa posición.
 | --- | --- |
 | `ui:Tab(opts)` | Crea un apartado y lo devuelve. |
 | `ui:SetTitle(texto)` / `ui:GetTitle()` | Cambia / lee el título. |
-| `ui:Minimize()` / `ui:Restore()` | Minimiza / restaura. |
+| `ui:Minimize()` / `ui:Restore()` | Convierte la ventana en **barra fina pegada al borde superior** / la restaura a su posición y tamaño anteriores. |
 | `ui:ToggleMinimize()` / `ui:IsMinimized()` | Alterna / consulta el estado. |
 | `ui:Show()` / `ui:Hide()` | Muestra u oculta el `ScreenGui`. |
 | `ui:SetPosition(cx, cy)` | Coloca la esquina superior izquierda en píxeles. |
@@ -188,7 +190,13 @@ cualquier punto y salta a esa posición.
   destruir.
 - Los callbacks se llaman con `pcall`: si fallan, avisan por `warn` y no
   rompen la librería.
-- **No hay isla dinámica** (retirada): la X solo cierra la interfaz.
+- **No hay isla dinámica** (retirada): la X solo cierra la interfaz; al
+  minimizar la ventana se convierte en una **barra fina arriba** del todo
+  (nunca en píldora ni en isla).
+- **Redimensión**: por la esquina inferior derecha, sin tamaño máximo y con
+  el **tamaño por defecto como mínimo**.
+- El contenido desbordado usa una **barra de scroll fina estilo LIBB**
+  (riel blanco al 95 %, pulgar gris arrastrable y clic en la pista).
 - Para cambiar tamaños y colores, están las constantes de la **PARTE 0**
   (arriba del archivo).
 

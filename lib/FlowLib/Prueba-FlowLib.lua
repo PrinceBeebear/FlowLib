@@ -340,6 +340,8 @@ end
 
 local filaS = slider.Object
 ok(filaS.Size.Y.Offset == 48, "la fila del slider mide 48 px (mÃ¡s alta)")
+ok(filaS:FindFirstChild("Hairline") == nil and filaS:FindFirstChild("UICorner") == nil,
+	"la fila del slider NO tiene recuadro (sin hairline ni redondeado)")
 local trackS = filaS:FindFirstChild("Track")
 ok(trackS ~= nil and trackS.Size.Y.Offset == 14, "la pista del slider mide 14 px")
 local fillClip = trackS and trackS:FindFirstChild("FillClip")
@@ -372,10 +374,14 @@ if fillS then
 	if knobS then
 		ok(knobS.AnchorPoint.X == 0.5 and knobS.Position.X.Scale == 0.5,
 			"la pastilla se centra en su ancla (sigue al botÃ³n)")
-		ok(math.abs(knobS.BackgroundTransparency - 0.15) < 1e-6,
-			"la pastilla es un poco transparente (0.15)")
-		ok(knobS.BackgroundColor3.R == Color3.fromRGB(60, 60, 60).R,
-			"la pastilla es gris oscuro (60,60,60)")
+		ok(math.abs(knobS.BackgroundTransparency) < 1e-6,
+			"la pastilla es opaca (transparencia 0)")
+		ok(knobS.BackgroundColor3.R == Color3.fromRGB(255, 255, 255).R
+			and knobS.BackgroundColor3.G == Color3.fromRGB(255, 255, 255).G,
+			"la pastilla es BLANCA")
+		local lensS = knobS:FindFirstChild("Lens")
+		ok(lensS ~= nil and lensS.Transparency < 1,
+			"la pastilla lleva contorno visible")
 		ok(knobS:FindFirstChild("UIShadow") ~= nil,
 			"la pastilla lleva sombra como la del toggle")
 	end
@@ -556,12 +562,16 @@ step("botones de cabecera", function()
 	if not minBtn or not closeBtn then
 		error("faltan MinimizeBtn o CloseBtn")
 	end
-	-- con la ventana minimizada: píldora CORTA sin subtítulo,
-	-- ancho ajustado al contenido y centrada donde estaba
+	-- con la ventana minimizada: BARRA FINA pegada al borde
+	-- SUPERIOR (no pildora centrada), sin subtitulo
 	local wAntes = ui.Object.Size.X.Offset
+	local yAntes = ui.Object.Position.Y.Offset
 	ui:Minimize()
 	ok(ui.Object.Size.Y.Offset == 50, "minimizada mide 50 px de alto")
-	ok(ui.Object.Size.X.Offset < wAntes, "minimizada es más estrecha (píldora corta)")
+	ok(ui.Object.Size.X.Offset == wAntes, "minimizada conserva el ancho (barra fina)")
+	ok(ui.Object.Position.Y.Offset == 0, "minimizada se pega al borde SUPERIOR (Y = 0)")
+	ok(ui.Object.Position.Y.Offset < yAntes or yAntes == 0,
+		"minimizada sube hasta arriba del todo")
 	local subt = header:FindFirstChild("Subtitle")
 	if subt then
 		ok(subt.TextTransparency >= 0.99, "minimizada no se ve el subtítulo")
@@ -569,6 +579,7 @@ step("botones de cabecera", function()
 	ui:Restore()
 	ok(ui.Object.Size.Y.Offset > 50, "restaurada vuelve al alto completo")
 	ok(ui.Object.Size.X.Offset == wAntes, "restaurada vuelve al ancho completo")
+	ok(ui.Object.Position.Y.Offset == yAntes, "restaurada vuelve a su posición")
 	minIcon = minBtn:FindFirstChild("Icon")
 	closeIcon = closeBtn:FindFirstChild("Icon")
 	if not minIcon or not closeIcon then
@@ -626,6 +637,30 @@ ok(ui.Gui.Enabled == true, "ui:Show() lo muestra")
 
 ui:SetPosition(500, 350)
 ok(true, "ui:SetPosition(500, 350) sin errores")
+
+-- el limite MINIMO de redimensionar es el tamano por defecto
+-- de la ventana (470x400): no se puede encoger mas de ahi
+local gripR = ui.Object:FindFirstChild("ResizeGrip")
+if gripR then
+	step("encoger por la esquina", function()
+		fire(gripR.InputBegan, fakeInput(MOUSE1, 900, 700))
+		fire(game:GetService("UserInputService").InputChanged, fakeInput(MOVE, 100, 100))
+		fire(game:GetService("UserInputService").InputEnded, fakeInput(MOUSE1, 100, 100))
+	end)
+	ok(ui.Object.Size.X.Offset == 470 and ui.Object.Size.Y.Offset == 400,
+		"no se puede encoger del tamano por defecto (470x400, da "
+			.. ui.Object.Size.X.Offset .. "x" .. ui.Object.Size.Y.Offset .. ")")
+	step("agrandar por la esquina", function()
+		fire(gripR.InputBegan, fakeInput(MOUSE1, 900, 700))
+		fire(game:GetService("UserInputService").InputChanged, fakeInput(MOVE, 1100, 900))
+		fire(game:GetService("UserInputService").InputEnded, fakeInput(MOUSE1, 1100, 900))
+	end)
+	ok(ui.Object.Size.X.Offset > 470 and ui.Object.Size.Y.Offset > 400,
+		"si se puede agrandar del tamano por defecto (da "
+			.. ui.Object.Size.X.Offset .. "x" .. ui.Object.Size.Y.Offset .. ")")
+else
+	skip("redimensionado por la esquina")
+end
 
 --------------------------------------------------------------------
 -- 9) Singleton: una segunda ventana destruye la primera
