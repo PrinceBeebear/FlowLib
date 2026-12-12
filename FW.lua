@@ -13,17 +13,18 @@
  de arrastre ARRIBA o ABAJO (opts.barPos: una sola de
  las dos formas; encendida solo cuando el cursor pasa
  por ella) y arrastre con inercia.
- La X ya NO cierra: la ventana se convierte en una ISLA
- DINAMICA movible (icono del script girando a la
- izquierda, FLOW en el centro y el nombre debajo); al
- clicarla vuelve a la ventana con el tamano y el sitio
- de antes de pulsar la X.
+ La X cierra la interfaz (fade de salida + destruccion).
  Los controles (toggle y slider) son copia directa de
- LIBB.lua: switch de 56x26 con perilla de 32x20 que se
- mueve SUAVE, tiene sombra propia (solo ella) y se aclara
- un 25% al presionar (la fila nunca cambia de color); y
- slider con pista gris oscura (el camino) mas encima el
- progreso en degradado QUIETO que crece con el valor.
+ LIBB.lua: switch de 56x26 con perilla de 32x20 que NO
+ crece al presionar (solo cambia de color: gris oscuro en
+ reposo y BLANCO al tocarla o mantenerla, y se queda en
+ blanco mientras este activada), se mueve SUAVE y su
+ sombra es SOLO de la perilla (la fila nunca cambia de
+ color); y slider mas alto con pista gris oscura (el
+ camino) y PROGRESO de extremos redondeados con degradado
+ negro -> blanco, que crece con el valor siguiendo el
+ centro del boton (pastilla un poco transparente y con
+ sombra como la del toggle).
  Los apartados, al activarse, no se ponen de color solido:
  se ponen blancos al 25% de opacidad, con texto y
  adhesivos en negro.
@@ -37,8 +38,7 @@
              borde inferior, 2.2 cabecera (icono del script,
              titulo / botones invisibles con adhesivos),
              2.3 cuerpo, 2.4 arrastre con inercia, 2.5
-             ralla (arriba/abajo), 2.6 isla dinamica y
-             2.7 apartados en pildora
+             ralla (arriba/abajo) y 2.6 apartados en pildora
    PARTE 3 · Partes (grupos de elementos)
    PARTE 4 · Elemento · Toggle (estilo LIBB)
    PARTE 5 · Elemento · Slider (estilo LIBB)
@@ -59,8 +59,8 @@ local UserInputService = game:GetService("UserInputService")
 -- PARTE 0 · Paleta, tipografia y constantes
 ------------------------------------------------------------
 -- Paleta (los mismos tokens de LIBB.lua): tarjetas oscuras,
--- perilla blanca y, en el slider, una capa gris oscura (el
--- camino) con el progreso encima.
+-- perilla gris oscuro/blanca y, en el slider, una capa gris
+-- oscura (el camino) con el progreso negro -> blanco encima.
 local WHITE = Color3.fromRGB(255, 255, 255)
 local BLACK = Color3.fromRGB(0, 0, 0)
 local TEXT_DIM = Color3.fromRGB(175, 175, 175)
@@ -70,8 +70,8 @@ local ROW_PRESS = Color3.fromRGB(22, 22, 22)
 local SWITCH_OFF = Color3.fromRGB(60, 60, 60)
 local SWITCH_ON = Color3.fromRGB(150, 150, 150)
 local BAR_TRACK = Color3.fromRGB(46, 46, 50)     -- capa de abajo: gris oscuro (el camino)
-local BAR_FILL_A = Color3.fromRGB(245, 245, 247) -- progreso: extremo izquierdo
-local BAR_FILL_B = Color3.fromRGB(168, 168, 176) -- progreso: extremo derecho
+local BAR_FILL_A = Color3.fromRGB(0, 0, 0)       -- progreso: extremo izquierdo (negro)
+local BAR_FILL_B = Color3.fromRGB(255, 255, 255) -- progreso: extremo derecho (blanco)
 
 	-- Fondo de la ventana (tu script): negro muy oscuro arriba
 	-- que aclara un poco hacia abajo (degradado rot 90).
@@ -123,12 +123,6 @@ local MIN_H = 50              -- alto con la ventana minimizada
 local WIN_W = 470
 local WIN_H = 400
 
--- Isla dinamica: lo que queda de la ventana al pulsar la X
--- (icono del script girando, FLOW y debajo el nombre)
-local ISLAND_W, ISLAND_H = 176, 46
-local ISLAND_ICON = 26
-local ISLAND_SPIN = TweenInfo.new(2.6, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1)
-
 -- Apartados (pildoras horizontales: adhesivo arriba, nombre abajo)
 local TAB_W, TAB_H = 80, 46
 local TAB_GAP = 8
@@ -164,20 +158,22 @@ local TAB_ACTIVE_A = 0.25
 	local MARGIN = 14            -- margen minimo contra el borde
 
 -- Toggle (mismas medidas que LIBB: switch 56x26, perilla 32x20;
--- al presionar la perilla se aclara un 25%, crece un pelin
--- (para no salirse del switch) y se le ve el contorno)
+-- la perilla NO crece al presionar: solo cambia de color
+-- (gris oscuro en reposo, BLANCA al tocarla/mantenerla y
+-- blanca mientras este activada))
 local ROW_TOGGLE_H = 36
 local TOGGLE_W, TOGGLE_H = 56, 26
 local TOGGLE_KNOB_W, TOGGLE_KNOB_H = 32, 20
-local TOGGLE_KNOB_PRESS_W, TOGGLE_KNOB_PRESS_H = 34, 22
 local KNOB_X_OFF, KNOB_X_ON = 19, 37
+local KNOB_OFF = Color3.fromRGB(40, 40, 40) -- perilla apagada
 
--- Slider (marco de 44, pista de 8 y pastilla de 20x12 que
--- crece a 26x16 al presionar, igual que la del toggle)
-local ROW_SLIDER_H = 44
-local SLIDER_TRACK_H = 8
-local SLIDER_KNOB_W, SLIDER_KNOB_H = 20, 12
-local SLIDER_KNOB_PRESS_W, SLIDER_KNOB_PRESS_H = 26, 16
+-- Slider (marco de 48, pista de 10 y pastilla de 22x14 que
+-- crece a 28x18 al presionar; la pastilla lleva sombra como
+-- la del toggle)
+local ROW_SLIDER_H = 48
+local SLIDER_TRACK_H = 10
+local SLIDER_KNOB_W, SLIDER_KNOB_H = 22, 14
+local SLIDER_KNOB_PRESS_W, SLIDER_KNOB_PRESS_H = 28, 18
 
 -- Animaciones (Quart: estilo Apple/iOS; el slider sigue al
 -- cursor con un tween corto y lineal, como en LIBB)
@@ -225,7 +221,7 @@ local function round(radius, parent)
 	if type(radius) == "number" then
 		r = UDim.new(0, radius)
 	end
-	return create("UICorner", { CornerRadius = r }, parent)
+	return create("UICorner", { Name = "UICorner", CornerRadius = r }, parent)
 end
 
 -- Contorno fino (hairline) blanco.
@@ -277,6 +273,7 @@ local function attachBlur(obj, blur, transparency, offset, color)
 	local sh = nil
 	local ok = pcall(function()
 		local s = Instance.new("UIShadow")
+		s.Name = "UIShadow"
 		s.BlurRadius = UDim.new(0, blur)
 		s.Color = color or BLACK
 		s.Transparency = transparency or 0.5
@@ -371,12 +368,13 @@ end
 ------------------------------------------------------------
 -- PARTE 4 · Elemento · Toggle (copia de LIBB:AddToggle)
 ------------------------------------------------------------
--- Switch de 56x26 con perilla blanca de 32x20. La fila NO
--- se ilumina al encender: conserva siempre su color (gris
--- oscuro en reposo, con sus tonos hover/press). Al presionar
--- la perilla se aclara un 25%, crece un pelin para no
--- salirse del switch y se le ve el contorno (lens). El
--- cambio ocurre al soltar el clic.
+-- Switch de 56x26 con perilla de 32x20. La fila NO se
+-- ilumina al encender: conserva siempre su color (gris
+-- oscuro en reposo, con sus tonos hover/press). La perilla
+-- NO cambia de tamano al presionar: solo de COLOR (gris
+-- oscuro en reposo, BLANCA al tocarla o mantenerla y blanca
+-- mientras este activada) y se desplaza SUAVE. El cambio
+-- ocurre al soltar el clic.
 local function makeToggle(bus, parent, opts, order)
 	opts = opts or {}
 	local name = opts.name or "Toggle"
@@ -434,22 +432,17 @@ local function makeToggle(bus, parent, opts, order)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(value and KNOB_X_ON or KNOB_X_OFF, TOGGLE_H * 0.5),
 		Size = UDim2.fromOffset(TOGGLE_KNOB_W, TOGGLE_KNOB_H),
-		BackgroundColor3 = WHITE,
+		-- gris oscuro en reposo; la ponen blanca el contacto y
+		-- el estado activado (NUNCA cambia de tamano)
+		BackgroundColor3 = value and WHITE or KNOB_OFF,
 		BackgroundTransparency = 0.15,
 		BorderSizePixel = 0,
 		ZIndex = 5,
 	}, switch)
-	local knobCorner = round(10, knob)
-	-- sombra SOLO en la perilla blanca: se nota un poco, sin
-	-- exagerar (blur 6 al 60%)
+	round(10, knob)
+	-- sombra SOLO en la perilla: se nota un poco, sin exagerar
+	-- (blur 6 al 60%, igual que la del slider)
 	attachBlur(knob, 6, 0.6, UDim2.new(0, 0, 0, 3), BLACK)
-	local lens = create("UIStroke", {
-		Name = "Lens",
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Color = WHITE,
-		Thickness = 1.4,
-		Transparency = 1,
-	}, knob)
 
 	-- la fila nunca cambia por el estado: solo hover/press
 	local function rowColor()
@@ -462,19 +455,12 @@ local function makeToggle(bus, parent, opts, order)
 		tween(row, FAST, { BackgroundColor3 = rowColor() })
 	end
 
-	-- presionado: la perilla se aclara un 25%, crece un pelin
-	-- (sin salirse del switch) y se le ve el contorno; al
-	-- soltar vuelve todo
-	local function setLens(on)
-		tween(knob, FAST, {
-			BackgroundTransparency = on and 0.25 or 0.15,
-			Size = UDim2.fromOffset(
-				on and TOGGLE_KNOB_PRESS_W or TOGGLE_KNOB_W,
-				on and TOGGLE_KNOB_PRESS_H or TOGGLE_KNOB_H
-			),
-		})
-		knobCorner.CornerRadius = UDim.new(0, on and 11 or 10)
-		tween(lens, FAST, { Transparency = on and 0.15 or 1, Thickness = on and 1.6 or 1.4 })
+	-- la perilla solo cambia de COLOR (no de tamano): blanca
+	-- al tocarla o mantenerla y blanca si esta activada; en
+	-- reposo apagada, gris oscuro
+	local function knobPaint()
+		local white = pressing or value
+		tween(knob, FAST, { BackgroundColor3 = white and WHITE or KNOB_OFF })
 	end
 
 	local function setPressing(down)
@@ -482,7 +468,7 @@ local function makeToggle(bus, parent, opts, order)
 			return
 		end
 		pressing = down
-		setLens(down)
+		knobPaint()
 		paintRow()
 	end
 	bus:addRelease(function()
@@ -499,6 +485,8 @@ local function makeToggle(bus, parent, opts, order)
 		tween(knob, KNOB_T, {
 			Position = UDim2.fromOffset(value and KNOB_X_ON or KNOB_X_OFF, TOGGLE_H * 0.5),
 		})
+		-- activada: la perilla se queda BLANCA
+		knobPaint()
 		paintRow()
 		if fire then
 			safeCall(callback, value)
@@ -544,11 +532,12 @@ end
 ------------------------------------------------------------
 -- PARTE 5 · Elemento · Slider (copia de LIBB:AddSlider)
 ------------------------------------------------------------
--- Marco de 44 con hairline (fondo transparente). Pista de 8 px
--- gris OSCURA (el camino) con encima el progreso en degradado
--- que crece con el valor; pastilla blanca de 20x12 que, al
--- presionar, se aclara un 25% y se le ve el contorno (igual
--- que el toggle).
+-- Marco de 48 con hairline (fondo transparente). Pista de 10 px
+-- gris OSCURA (el camino) con encima el PROGRESO de extremos
+-- redondeados y degradado negro -> blanco, que crece con el
+-- valor hasta el CENTRO del boton. Pastilla blanca de 22x14,
+-- un poco transparente, con la MISMA sombra que la del toggle;
+-- al presionar se hace aun mas transparente y crece a 28x18.
 local function makeSlider(bus, parent, opts, order)
 	opts = opts or {}
 	local name = opts.name or "Slider"
@@ -611,13 +600,14 @@ local function makeSlider(bus, parent, opts, order)
 	}, row)
 
 	-- pista: capa gris OSCURA de ancho completo (el "camino"),
-	-- que NO cambia nunca. Encima va el PROGRESO, que crece con
-	-- el valor; su degradado tampoco se mueve: es una capa del
-	-- ancho de la pista que el relleno destapa al crecer.
+	-- que NO cambia nunca. Encima va el PROGRESO: una barra de
+	-- extremos REDONDOS (mismo radio que la pista) que crece
+	-- con el valor hasta el CENTRO del boton y lleva su propio
+	-- degradado NEGRO (izquierda) -> BLANCO (derecha).
 	local track = create("Frame", {
 		Name = "Track",
 		Size = UDim2.new(1, -28, 0, SLIDER_TRACK_H),
-		Position = UDim2.new(0, 14, 1, -19),
+		Position = UDim2.new(0, 14, 1, -22),
 		BackgroundColor3 = BAR_TRACK,
 		BorderSizePixel = 0,
 		ZIndex = 4,
@@ -629,29 +619,20 @@ local function makeSlider(bus, parent, opts, order)
 		Size = UDim2.fromOffset(0, SLIDER_TRACK_H),
 		BackgroundColor3 = WHITE,
 		BorderSizePixel = 0,
-		ClipsDescendants = true, -- recorta el progreso
 		ZIndex = 5,
 	}, track)
+	-- los DOS extremos redondeados: ni el inicio ni el final
+	-- del progreso se ven cuadrados
 	round(UDim.new(1, 0), fill)
 
-	-- capa del progreso: ancho fijo = pista (lo fija render con
-	-- los px de la pista) y degradado QUIETO: el color no se
-	-- mueve, solo crece el recorte que lo deja ver
-	local fillBar = create("Frame", {
-		Name = "FillBar",
-		Size = UDim2.fromOffset(1, SLIDER_TRACK_H),
-		BackgroundColor3 = WHITE,
-		BorderSizePixel = 0,
-		ZIndex = 5,
-	}, fill)
-	create("UIGradient", {
+	local _fillGrad = create("UIGradient", {
 		Name = "ProgressGrad",
 		Rotation = 0,
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, BAR_FILL_A),
 			ColorSequenceKeypoint.new(1, BAR_FILL_B),
 		}),
-	}, fillBar)
+	}, fill)
 
 	local knob = create("Frame", {
 		Name = "Knob",
@@ -659,11 +640,14 @@ local function makeSlider(bus, parent, opts, order)
 		Position = UDim2.new(0, 0, 0.5, 0),
 		Size = UDim2.fromOffset(SLIDER_KNOB_W, SLIDER_KNOB_H),
 		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 0.15, -- un poco transparente
 		BorderSizePixel = 0,
 		ZIndex = 6,
 	}, track)
 	round(UDim.new(1, 0), knob)
-	attachBlur(knob, 5, 0.62, UDim2.new(0, 0, 0, 0), BLACK)
+	-- sombra IGUAL que la de la perilla del toggle
+	-- (blur 6 al 60%, offset 3)
+	attachBlur(knob, 6, 0.6, UDim2.new(0, 0, 0, 3), BLACK)
 	local lens = create("UIStroke", {
 		Name = "Lens",
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
@@ -675,8 +659,8 @@ local function makeSlider(bus, parent, opts, order)
 	-- hitbox mas alta que la pista para agarrarla comodamente
 	local hit = create("TextButton", {
 		Name = "Hit",
-		Size = UDim2.new(1, -4, 0, 24),
-		Position = UDim2.new(0, 2, 1, -23),
+		Size = UDim2.new(1, -4, 0, 26),
+		Position = UDim2.new(0, 2, 1, -27),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Text = "",
@@ -687,6 +671,7 @@ local function makeSlider(bus, parent, opts, order)
 	local pressing = false
 	local dragging = false
 	local knobTween = nil
+	local fillTween = nil
 
 	local function formatValue(v)
 		if opts.format then
@@ -709,8 +694,8 @@ local function makeSlider(bus, parent, opts, order)
 		return s
 	end
 
-	-- el degradado del progreso NO se mueve: lo que crece es
-	-- el recorte del relleno (fill), igual que el porcentaje
+	-- el progreso se calcula entero en render(): crece con el
+	-- valor hasta el centro del boton, con extremos redondeados
 	local function render()
 		local range = maxV - minV
 		local pct = 0
@@ -726,11 +711,15 @@ local function makeSlider(bus, parent, opts, order)
 			pcall(function() knobTween:Cancel() end)
 		end
 		knobTween = tween(knob, SLIDE, { Position = UDim2.new(pct, 0, 0.5, 0) })
-		-- progreso: crece el recorte; el degradado queda quieto
+		-- el progreso crece con el MISMO tween: la barra sigue
+		-- el centro del boton sin despegarse de la pastilla
 		local w = 0
 		pcall(function() w = track.AbsoluteSize.X end)
-		fill.Size = UDim2.fromOffset(math.floor(w * pct + 0.5), SLIDER_TRACK_H)
-		fillBar.Size = UDim2.fromOffset(math.max(1, w), SLIDER_TRACK_H)
+		local fw = math.floor(w * pct + 0.5)
+		if fillTween then
+			pcall(function() fillTween:Cancel() end)
+		end
+		fillTween = tween(fill, SLIDE, { Size = UDim2.fromOffset(fw, SLIDER_TRACK_H) })
 		valueLabel.Text = formatValue(value)
 	end
 
@@ -777,10 +766,10 @@ local function makeSlider(bus, parent, opts, order)
 			return
 		end
 		pressing = on
-		-- al presionar la pastilla se aclara un 25% y se le ve
-		-- el contorno (sin desaparecer del todo)
+		-- al presionar la pastilla se hace MAS transparente y
+		-- se le ve el contorno (sin desaparecer del todo)
 		tween(knob, FAST, {
-			BackgroundTransparency = on and 0.25 or 0,
+			BackgroundTransparency = on and 0.35 or 0.15,
 			Size = UDim2.fromOffset(
 				on and SLIDER_KNOB_PRESS_W or SLIDER_KNOB_W,
 				on and SLIDER_KNOB_PRESS_H or SLIDER_KNOB_H
@@ -837,7 +826,7 @@ buildPart, buildToggle, buildSlider = makePart, makeToggle, makeSlider
 -- solo abajo), 2.2 cabecera (titulo + botones con sus
 -- adhesivos), 2.3 cuerpo (apartados y contenido), 2.4
 -- arrastre con inercia, 2.5 ralla (arriba o abajo, una sola
--- forma) y 2.6 isla dinamica (la X).
+-- forma) y 2.6 apartados en pildora.
 function FlowLib:Create(opts)
 	opts = opts or {}
 	local title = opts.title or "Flow"
@@ -953,12 +942,6 @@ function FlowLib:Create(opts)
 	local setMinimized, closeWindow, syncBar, refreshBar = nil, nil, nil, nil
 	local resizing, resizeN = false, 0
 	local sizeTween = nil
-	-- isla dinamica (lo que queda al pulsar la X)
-	local island = false
-	local islandFrame, islandIcon, islandTitle, islandName = nil, nil, nil, nil
-	local preIslandPos, spinTween = nil, nil
-	local toIsland, fromIsland = nil, nil
-	local dragMoved = false
 	local ui = nil
 
 	local function getViewport()
@@ -1051,13 +1034,6 @@ function FlowLib:Create(opts)
 				a = b.hov and 0 or HEAD_ICON_A
 			end
 			table.insert(list, { b.ic, "ImageTransparency", a })
-		end
-		-- el contenido de la isla entra y sale con el mismo fade
-		if islandFrame then
-			local ia = show and 0 or 1
-			table.insert(list, { islandIcon, "ImageTransparency", ia })
-			table.insert(list, { islandTitle, "TextTransparency", ia })
-			table.insert(list, { islandName, "TextTransparency", ia })
 		end
 		if show then
 			table.insert(list, { bar, "BackgroundTransparency", barActive and DRAG_BAR_ON or DRAG_BAR_OFF })
@@ -1240,12 +1216,9 @@ function FlowLib:Create(opts)
 			setMinimized(not minimized)
 		end
 	end))
-	-- la X ya NO cierra el script: la ventana se convierte en
-	-- una isla dinamica movible (se define mas abajo)
+	-- cerrar (X): fade de salida + destruccion (closeWindow)
 	bus:track(closeBtn.MouseButton1Click:Connect(function()
-		if toIsland then
-			toIsland()
-		end
+		closeWindow()
 	end))
 
 	-- 2.3 · cuerpo: apartados + contenido. Es un CanvasGroup
@@ -1286,7 +1259,6 @@ function FlowLib:Create(opts)
 		if closing or destroyed or dragState then
 			return
 		end
-		dragMoved = false
 		if posTween then
 			pcall(function() posTween:Cancel() end)
 			posTween = nil
@@ -1322,7 +1294,6 @@ function FlowLib:Create(opts)
 		if not st.moved then
 			if math.abs(dx) > 3 or math.abs(dy) > 3 then
 				st.moved = true
-				dragMoved = true
 			else
 				return
 			end
@@ -1406,7 +1377,7 @@ function FlowLib:Create(opts)
 	-- o ABAJO colgando del borde, segun opts.barPos. `info`
 	-- anima el cambio de lado (minimizar).
 	syncBar = function(info)
-		if not main or not bar or resizing or island then
+		if not main or not bar or resizing then
 			return
 		end
 		local cx = main.Position.X.Offset + math.floor(main.Size.X.Offset * 0.5)
@@ -1432,7 +1403,7 @@ function FlowLib:Create(opts)
 
 	-- encendido solo con el cursor cerca y sin estar arrastrando
 	refreshBar = function()
-		if closing or destroyed or not vis or not bar or island then
+		if closing or destroyed or not vis or not bar then
 			return
 		end
 		local act = barHover and not dragState
@@ -1496,7 +1467,7 @@ function FlowLib:Create(opts)
 	end
 
 	setMinimized = function(m)
-		if closing or destroyed or island or minimized == m then
+		if closing or destroyed or minimized == m then
 			return
 		end
 		minimized = m
@@ -1552,181 +1523,6 @@ function FlowLib:Create(opts)
 				tween(mainCorner, MIN_T, { CornerRadius = UDim.new(0, CORNER_WINDOW) })
 			end
 		end
-	end
-
-	-- 2.6 · isla dinamica: la X ya NO cierra el script. La
-	-- ventana se convierte en una isla movible (icono del
-	-- script girando a la izquierda, FLOW en el centro y
-	-- debajo el nombre). Al clicarla vuelve a ser la ventana,
-	-- con el tamano y la posicion de antes de pulsar la X.
-	local islandNameText = opts.islandName or subtitle
-	if not islandNameText then
-		local okN, gn = pcall(function() return game.Name end)
-		islandNameText = (okN and gn) and tostring(gn) or "FlowLib"
-	end
-
-	-- ImageButton (sin imagen) para que la isla sea clicable:
-	-- un Frame no tiene MouseButton1Click en Roblox
-	islandFrame = create("ImageButton", {
-		Name = "Island",
-		Size = UDim2.fromScale(1, 1),
-		Image = "",
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		AutoButtonColor = false,
-		Visible = false,
-		ZIndex = 20,
-	}, main)
-
-	islandIcon = create("ImageLabel", {
-		Name = "IslandIcon",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 12, 0.5, 0),
-		Size = UDim2.fromOffset(ISLAND_ICON, ISLAND_ICON),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Image = ICON_SCRIPT,
-		ImageColor3 = WHITE,
-		ScaleType = Enum.ScaleType.Fit,
-		ZIndex = 21,
-	}, islandFrame)
-
-	islandTitle = create("TextLabel", {
-		Name = "IslandTitle",
-		Position = UDim2.new(0, 44, 0, 6),
-		Size = UDim2.new(1, -54, 0, 18),
-		BackgroundTransparency = 1,
-		Font = FONT_BOLD,
-		Text = "FLOW",
-		TextColor3 = WHITE,
-		TextSize = 14,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		ZIndex = 21,
-	}, islandFrame)
-
-	islandName = create("TextLabel", {
-		Name = "IslandName",
-		Position = UDim2.new(0, 44, 0, 24),
-		Size = UDim2.new(1, -54, 0, 14),
-		BackgroundTransparency = 1,
-		Font = FONT_BODY,
-		Text = islandNameText,
-		TextColor3 = TEXT_DIM,
-		TextSize = 10,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		ZIndex = 21,
-	}, islandFrame)
-
-	-- se arrastra manteniendo pulsado (mismo motor que la ventana)
-	bus:track(islandFrame.InputBegan:Connect(function(input)
-		local t = input.UserInputType
-		if (t == MOUSE1 or t == TOUCH) and island and not closing then
-			beginDrag(input)
-		end
-	end))
-	-- clic (sin arrastrar) = volver a ventana
-	bus:track(islandFrame.MouseButton1Click:Connect(function()
-		if island and not dragMoved and not closing and fromIsland then
-			fromIsland()
-		end
-	end))
-
-	toIsland = function()
-		if closing or destroyed or island then
-			return
-		end
-		-- guarda el sitio para volver exactamente ahi
-		preIslandPos = main.Position
-		local curH = main.Size.Y.Offset
-		island = true
-		dragMoved = false
-		if posTween then
-			pcall(function() posTween:Cancel() end)
-			posTween = nil
-		end
-		if sizeTween then
-			pcall(function() sizeTween:Cancel() end)
-			sizeTween = nil
-		end
-		resizeN = resizeN + 1
-		-- si habia un resize en marcha, se corta (los callbacks
-		-- viejos ya no tocan resizing: resizeN ha cambiado)
-		resizing = false
-		-- la isla nace de la ventana entera (aunque este minimizada)
-		if minimized then
-			minimized = false
-			if minIcon then
-				minIcon.Image = ICON_MIN
-			end
-		end
-		header.Visible = false
-		body.Visible = false
-		bar.Visible = false
-		barHit.Visible = false
-		barActive = false
-		barHover = false
-		-- la isla aparece en el centro de lo que era la ventana
-		local cx = preIslandPos.X.Offset + math.floor((width - ISLAND_W) * 0.5)
-		local cy = preIslandPos.Y.Offset + math.floor((curH - ISLAND_H) * 0.5)
-		islandFrame.Visible = true
-		-- el icono del script da vueltas
-		if spinTween then
-			pcall(function() spinTween:Cancel() end)
-			spinTween = nil
-		end
-		islandIcon.Rotation = 0
-		spinTween = tween(islandIcon, ISLAND_SPIN, { Rotation = 360 })
-		sizeTween = tweenOnce(main, MIN_T, {
-			Size = UDim2.fromOffset(ISLAND_W, ISLAND_H),
-			Position = UDim2.fromOffset(cx, cy),
-		})
-		if mainCorner then
-			tween(mainCorner, MIN_T, { CornerRadius = UDim.new(0, math.floor(ISLAND_H * 0.5)) })
-		end
-	end
-
-	fromIsland = function()
-		if closing or destroyed or not island then
-			return
-		end
-		island = false
-		if spinTween then
-			pcall(function() spinTween:Cancel() end)
-			spinTween = nil
-		end
-		islandFrame.Visible = false
-		-- vuelve al tamano y a la posicion de antes de la X
-		header.Visible = true
-		body.Visible = not minimized
-		applyStrip(not minimized, nil)
-		bar.Visible = true
-		barHit.Visible = true
-		-- mantiene la ralla callada mientras la ventana crece
-		resizing = true
-		sizeTween = tweenOnce(main, MIN_T, {
-			Size = UDim2.fromOffset(width, minimized and MIN_H or height),
-			Position = preIslandPos or main.Position,
-		}, function(status)
-			if status == "Cancelled" then
-				return
-			end
-			resizing = false
-			if not island then
-				syncBar()
-				refreshBar()
-			end
-		end)
-		if mainCorner then
-			tween(mainCorner, MIN_T, {
-				CornerRadius = UDim.new(0, minimized and math.floor(MIN_H * 0.5) or CORNER_WINDOW),
-			})
-		end
-		preIslandPos = nil
 	end
 
 	-- scrollbar custom fino (riel + pulgar arrastrable)
@@ -2118,20 +1914,6 @@ function FlowLib:Create(opts)
 	end
 	function ui:IsMinimized()
 		return minimized
-	end
-	-- la X: la ventana se convierte en isla dinamica movible
-	function ui:ToIsland()
-		if toIsland then
-			toIsland()
-		end
-	end
-	function ui:ExitIsland()
-		if fromIsland then
-			fromIsland()
-		end
-	end
-	function ui:IsIsland()
-		return island
 	end
 	function ui:Show()
 		gui.Enabled = true
