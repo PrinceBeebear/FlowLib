@@ -124,11 +124,19 @@ Grupo con título para ordenar los elementos dentro de un apartado.
 | `Toggle()` | → boolean | Invierte el estado. |
 | `Object` | Instance | El `TextButton` de la fila (avanzado). |
 
-Visual: fila de 36 px que **nunca cambia de color** por el estado (solo
-hover/press); switch de 56 × 26; perilla de 32 × 20 que **no cambia de
-tamaño** — solo de color: gris oscuro en reposo apagada, **blanca** al
-tocarla/mantenerla y **se queda blanca** mientras esté activada. El cambio
-ocurre al **soltar el clic**.
+Visual: fila de 36 px **sin recuadro** (fondo transparente, solo la etiqueta
+y el switch); switch de 56 × 26; perilla de 32 × 20 que **no cambia de
+tamaño** — solo de color: gris oscuro en reposo apagada, **blanca** al soltar
+el clic si el toggle quedó activado. El cambio ocurre al **soltar el clic**.
+
+Cada toggle puede llevar una **tecla asignada** con
+`handle:Bind({ callback })`. El botón BIND es una píldora menos redondeada
+(radio 8, alto 26) a la izquierda del switch, con el adhesivo
+`125441495300087` al 10 % (0 al pasar el cursor), **tres puntitos rebotando**
+mientras espera la tecla y el **nombre de la tecla** cuando está asignada.
+A su izquierda hay un botón **X** (solo visible con tecla) que la
+desasigna. También existe `tab:Bind({ name, callback, default })` para una
+fila solo de BIND.
 
 ### 3.5 Slider — `tab:Slider(opciones)` / `parte:Slider(opciones)`
 

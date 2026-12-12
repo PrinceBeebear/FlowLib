@@ -1,11 +1,11 @@
 --[[
 ============================================================
- Prueba de FlowLib · v1.0.0
+ Prueba de FlowLib Â· v1.0.0
 ============================================================
  Script de prueba completo para la LIB nueva. Carga la LIB
  desde el RAW de prueba, crea una ventana con todo lo que
  hay hoy (apartados, partes, toggle, slider) y ejecuta una
- batería de comprobaciones automáticas en consola.
+ baterÃ­a de comprobaciones automÃ¡ticas en consola.
 
  Cada prueba imprime  [OK]  o  [FALLA]  y al final un
  resumen. Si algo falla no se rompe nada: se captura todo
@@ -13,14 +13,14 @@
 
  Las pruebas que necesitan disparar eventos (clics y
  arrastres) se marcan [SALTA] en los entornos donde las
- señales RBXScriptSignal no tienen :Fire (Roblox real): ahí
+ seÃ±ales RBXScriptSignal no tienen :Fire (Roblox real): ahÃ­
  solo se comprueba estructura, adhesivos y API. Nunca se
  indexa .Fire en un RBXScriptSignal: se detecta el tipo con
  typeof/type y, si no es el entorno de pruebas, no se toca.
 
- Al final (paso 11) queda una ventana de inspección ABIERTA
- en pantalla, para que puedas ver y probar la LIB; ciérrala
- con su botón cuando quieras.
+ Al final (paso 11) queda una ventana de inspecciÃ³n ABIERTA
+ en pantalla, para que puedas ver y probar la LIB; ciÃ©rrala
+ con su botÃ³n cuando quieras.
 
  RAW de prueba:
    https://raw.githubusercontent.com/PrinceBeebear/FlowLib/refs/heads/main/FW.lua
@@ -66,15 +66,15 @@ local function fakeInput(utype, x, y)
 	return { UserInputType = utype, Position = { X = x, Y = y } }
 end
 
--- ¿Se pueden disparar eventos en este entorno?
+-- Â¿Se pueden disparar eventos en este entorno?
 --
--- En Roblox la señal es un "RBXScriptSignal": NO tiene :Fire y
+-- En Roblox la seÃ±al es un "RBXScriptSignal": NO tiene :Fire y
 -- indexarla para mirarlo lanza "Key 'Fire' not found in table
 -- 'RBXScriptSignal<...>'". Por eso primero se mira el TIPO con
--- typeof/type (sin tocar la señal) y solo en los stubs de
+-- typeof/type (sin tocar la seÃ±al) y solo en los stubs de
 -- prueba, que son tablas con un campo Fire, se comprueba ese
 -- campo. Si el entorno no es el de pruebas, SIM queda en false
--- y no se vuelve a indexar ninguna señal.
+-- y no se vuelve a indexar ninguna seÃ±al.
 local SIM = false
 do
 	local sig = nil
@@ -100,8 +100,8 @@ do
 end
 
 -- Dispara un evento SOLO si el entorno lo permite (SIM). Fuera
--- de los stubs de prueba devuelve false sin indexar la señal,
--- así que en Roblox nunca aparece el error de "Fire".
+-- de los stubs de prueba devuelve false sin indexar la seÃ±al,
+-- asÃ­ que en Roblox nunca aparece el error de "Fire".
 local function fire(sig, ...)
 	if not SIM or sig == nil then
 		return false
@@ -134,7 +134,7 @@ end)
 
 if not loadOk or type(FlowLib) ~= "table" then
 	print("  [FALLA] No se pudo cargar la LIB desde el RAW")
-	print("          " .. tostring(loadErr or "el chunk no devolvió una tabla"))
+	print("          " .. tostring(loadErr or "el chunk no devolviÃ³ una tabla"))
 	print("\nRESULTADO: ERROR DE CARGA (" .. failed .. " fallos)")
 	return
 end
@@ -164,18 +164,18 @@ step("FlowLib:Create", function()
 	})
 end)
 
-ok(type(ui) == "table", "Create devolvió el handle ui")
+ok(type(ui) == "table", "Create devolviÃ³ el handle ui")
 if type(ui) ~= "table" then
 	print("\nRESULTADO: " .. failed .. " fallo(s)")
 	return
 end
 
-ok(ui.Object ~= nil, "ui.Object (frame raíz) existe")
+ok(ui.Object ~= nil, "ui.Object (frame raÃ­z) existe")
 ok(ui.Gui ~= nil and ui.Gui.ClassName == "ScreenGui", "ui.Gui es un ScreenGui")
 ok(_G.FlowLibPrueba == ui, "singleton registrado en _G.FlowLibPrueba")
 
 --------------------------------------------------------------------
--- 3) Apartados (píldoras)
+-- 3) Apartados (pÃ­ldoras)
 --------------------------------------------------------------------
 section("3. Apartados")
 
@@ -189,9 +189,9 @@ end)
 ok(tGeneral ~= nil and tCombate ~= nil and tAjustes ~= nil, "3 apartados creados")
 ok(#ui.Tabs == 3, "ui.Tabs tiene 3 (tiene " .. #ui.Tabs .. ")")
 ok(tGeneral.Name == "General", "tGeneral.Name == 'General'")
-ok(tGeneral.Object ~= nil and tGeneral.Object.ClassName == "TextButton", "la píldora es un TextButton")
+ok(tGeneral.Object ~= nil and tGeneral.Object.ClassName == "TextButton", "la pÃ­ldora es un TextButton")
 
--- cambio de apartado (esto también dispara la animación de burbuja)
+-- cambio de apartado (esto tambiÃ©n dispara la animaciÃ³n de burbuja)
 if SIM then
 	step("cambio de apartado", function()
 		fire(tCombate.Object.MouseButton1Click)
@@ -242,7 +242,68 @@ ok(toggle:Get() == false, "toggle arranca en false")
 ok(slider:Get() == 50, "slider arranca en 50 (es " .. tostring(slider:Get()) .. ")")
 
 -- ---- visuals: perilla del toggle y barra del slider ----
+
 local filaT = toggle.Object
+
+-- ---- BIND (tecla asignada al toggle) ----
+local ultimaCbBind = nil
+local bindHandle = nil
+step("handle:Bind", function()
+	bindHandle = toggle:Bind({
+		callback = function(k)
+			ultimaCbBind = k
+		end,
+	})
+end)
+local filaT = toggle.Object
+
+ok(type(bindHandle) == "table", "handle:Bind devolvió un handle")
+if bindHandle then
+	ok(bindHandle:Get() == nil, "BIND arranca sin tecla")
+	local btn = filaT and filaT:FindFirstChild("BindBtn")
+	ok(btn ~= nil, "el toggle tiene botón BIND")
+	local unbind = filaT and filaT:FindFirstChild("UnbindBtn")
+	ok(unbind ~= nil and unbind.Visible == false,
+		"el botón X está oculto sin tecla asignada")
+	local icon = btn and btn:FindFirstChild("BindIcon")
+	ok(icon ~= nil and icon.Image == "rbxassetid://125441495300087",
+		"el adhesivo del BIND es 125441495300087")
+	if icon then
+		ok(math.abs(icon.ImageTransparency - 0.1) < 1e-6,
+			"el adhesivo del BIND arranca al 10%")
+	end
+	local dot1 = btn and btn:FindFirstChild("Dot1")
+	local dot3 = btn and btn:FindFirstChild("Dot3")
+	ok(dot1 ~= nil and dot3 ~= nil, "el BIND tiene los 3 puntitos")
+	if dot1 and dot3 then
+		ok(dot1.Size.X.Offset == 5 and dot3.Size.X.Offset == 5,
+			"los puntitos miden 5 px")
+	end
+	-- pulsar el BIND empieza a escuchar la tecla
+	if SIM and btn then
+		fire(btn.MouseButton1Click)
+		ok(dot1 ~= nil and dot1.Visible == true, "al pulsar se ven los puntitos")
+		local input = { UserInputType = MOVE, Position = { X = 0, Y = 0 }, KeyCode = Enum.KeyCode.E }
+		fire(game:GetService("UserInputService").InputBegan, input)
+		ok(bindHandle:Get() == Enum.KeyCode.E,
+			"asigna la tecla E (da " .. tostring(bindHandle:Get()) .. ")")
+		ok(dot1 ~= nil and dot1.Visible == false, "asignada, los puntitos desaparecen")
+		ok(btn.Text == "E", "el nombre de la tecla se ve dentro del botón")
+		ok(unbind ~= nil and unbind.Visible == true,
+			"con tecla asignada, el botón X se hace visible")
+	end
+	-- Set() y Clear()
+	bindHandle:Set(Enum.KeyCode.Q)
+	ok(bindHandle:Get() == Enum.KeyCode.Q, "bindHandle:Set cambia la tecla")
+	bindHandle:Clear()
+	ok(bindHandle:Get() == nil, "bindHandle:Clear quita la tecla")
+end
+
+
+
+
+
+
 local swT = filaT and filaT:FindFirstChild("Switch")
 local knobT = swT and swT:FindFirstChild("Knob")
 ok(knobT ~= nil, "el toggle tiene perilla")
@@ -254,15 +315,15 @@ if knobT then
 	local refBlanco = Color3.fromRGB(255, 255, 255).R
 	local refGris = Color3.fromRGB(128, 128, 128).R
 	ok(knobT.BackgroundColor3.R < refGris,
-		"apagada, la perilla está gris oscuro (R=" ..
+		"apagada, la perilla estÃ¡ gris oscuro (R=" ..
 			string.format("%.3f", knobT.BackgroundColor3.R) .. ")")
 	if SIM then
-		-- mantener pulsada: solo cambia de color (no de tamaño)
+		-- mantener pulsada: solo cambia de color (no de tamaÃ±o)
 		fire(filaT.InputBegan, fakeInput(MOUSE1, 0, 0))
-		ok(knobT.BackgroundColor3.R == refBlanco,
-			"al mantenerla la perilla se pone blanca")
+		ok(knobT.BackgroundColor3.R < refGris,
+			"al mantenerla la perilla NO se pone blanca")
 		ok(knobT.Size.X.Offset == 32 and knobT.Size.Y.Offset == 20,
-			"al mantenerla NO cambia de tamaño")
+			"al mantenerla NO cambia de tamaÃ±o")
 		fire(game:GetService("UserInputService").InputEnded, fakeInput(MOUSE1, 0, 0))
 		ok(knobT.BackgroundColor3.R < refGris,
 			"al soltar vuelve a gris (sigue apagada)")
@@ -270,16 +331,13 @@ if knobT then
 end
 
 local filaS = slider.Object
-ok(filaS.Size.Y.Offset == 48, "la fila del slider mide 48 px (más alta)")
+ok(filaS.Size.Y.Offset == 48, "la fila del slider mide 48 px (mÃ¡s alta)")
 local trackS = filaS:FindFirstChild("Track")
 ok(trackS ~= nil and trackS.Size.Y.Offset == 10, "la pista del slider mide 10 px")
-local fillS = trackS and trackS:FindFirstChild("Fill")
+local fillClip = trackS and trackS:FindFirstChild("FillClip")
+local fillS = fillClip and fillClip:FindFirstChild("Fill")
 ok(fillS ~= nil, "el slider tiene su barra de progreso (Fill)")
 if fillS then
-	local corner = fillS:FindFirstChild("UICorner")
-	ok(corner ~= nil and corner.CornerRadius ~= nil
-		and corner.CornerRadius.Scale == 1 and corner.CornerRadius.Offset == 0,
-		"el progreso tiene los extremos redondeados")
 	local grad = fillS:FindFirstChild("ProgressGrad")
 	local kp = grad ~= nil and grad.Color ~= nil and grad.Color.Keypoints or nil
 	local refN = Color3.fromRGB(0, 0, 0).R
@@ -292,18 +350,18 @@ if fillS then
 	ok(knobS ~= nil, "el slider tiene pastilla")
 	if knobS then
 		ok(knobS.AnchorPoint.X == 0.5 and knobS.Position.X.Scale == 0.5,
-			"la pastilla se centra en su ancla (sigue al botón)")
+			"la pastilla se centra en su ancla (sigue al botÃ³n)")
 		ok(math.abs(knobS.BackgroundTransparency - 0.15) < 1e-6,
 			"la pastilla es un poco transparente (0.15)")
 		ok(knobS:FindFirstChild("UIShadow") ~= nil,
 			"la pastilla lleva sombra como la del toggle")
 	end
 	-- el progreso llega hasta el centro de la pastilla (65% no,
-	-- este slider está al 50%: la mitad exacta de la pista)
+	-- este slider estÃ¡ al 50%: la mitad exacta de la pista)
 	if SIM and trackS.AbsoluteSize.X > 0 then
 		local esperado = math.floor(trackS.AbsoluteSize.X * 0.5 + 0.5)
-		ok(fillS.Size.X.Offset == esperado,
-			"el progreso llega al centro del botón (" .. esperado .. " px)")
+		ok(fillClip.Size.X.Offset == esperado,
+			"el progreso llega al centro del botÃ³n (" .. esperado .. " px)")
 	end
 end
 
@@ -322,30 +380,30 @@ section("5. API de toggle y slider")
 -- toggle
 toggle:Set(true)
 ok(toggle:Get() == true, "toggle:Set(true)")
-ok(ultimaCbToggle == true, "callback del toggle se disparó con true")
+ok(ultimaCbToggle == true, "callback del toggle se disparÃ³ con true")
 if SIM then
 	-- la perilla se pone blanca al activarse (sin crecer)
 	local k2 = toggle.Object:FindFirstChild("Switch")
 	k2 = k2 and k2:FindFirstChild("Knob")
 	ok(k2 ~= nil and k2.BackgroundColor3.R == Color3.fromRGB(255, 255, 255).R
 		and k2.Size.X.Offset == 32,
-		"activada, la perilla se queda blanca y del mismo tamaño")
+		"activada, la perilla se queda blanca y del mismo tamaÃ±o")
 end
 toggle:Set(true, true) -- silencioso: no debe disparar callback
 ok(toggle:Get() == true, "toggle:Set(true, true) silencioso")
-ok(ultimaCbToggle == true, "el callback silencioso NO se disparó")
+ok(ultimaCbToggle == true, "el callback silencioso NO se disparÃ³")
 toggle:Toggle()
 ok(toggle:Get() == false, "toggle:Toggle() invierte a false")
-ok(ultimaCbToggle == false, "callback se disparó con false")
+ok(ultimaCbToggle == false, "callback se disparÃ³ con false")
 
 -- slider (clamp + callback)
 slider:Set(80)
 ok(math.abs(slider:Get() - 80) < 1e-6, "slider:Set(80)")
-ok(ultimaCbSlider == 80, "callback del slider se disparó con 80")
+ok(ultimaCbSlider == 80, "callback del slider se disparÃ³ con 80")
 slider:Set(-50)
-ok(slider:Get() == 0, "slider recorta al mínimo (da " .. tostring(slider:Get()) .. ")")
+ok(slider:Get() == 0, "slider recorta al mÃ­nimo (da " .. tostring(slider:Get()) .. ")")
 slider:Set(9999)
-ok(slider:Get() == 100, "slider recorta al máximo (da " .. tostring(slider:Get()) .. ")")
+ok(slider:Get() == 100, "slider recorta al mÃ¡ximo (da " .. tostring(slider:Get()) .. ")")
 
 -- slider con paso y formato
 local sens = nil
@@ -364,17 +422,17 @@ end)
 ok(sens ~= nil, "slider con formato creado")
 if sens then
 	-- Set() es exacto: recorta a min/max pero NO aplica el paso
-	-- (el paso se aplica solo al arrastrar; así puedes restaurar
+	-- (el paso se aplica solo al arrastrar; asÃ­ puedes restaurar
 	-- un valor guardado tal cual)
 	sens:Set(1.35)
 	ok(math.abs(sens:Get() - 1.35) < 1e-6, "Set(1.35) es exacto sin snap (da " .. tostring(sens:Get()) .. ")")
 	sens:Set(5)
-	ok(sens:Get() == 2, "Set(5) recorta al máximo 2 (da " .. tostring(sens:Get()) .. ")")
+	ok(sens:Get() == 2, "Set(5) recorta al mÃ¡ximo 2 (da " .. tostring(sens:Get()) .. ")")
 
-	-- al ARRRASTRAR sí aplica el paso (0.1 -> valores en la rejilla)
+	-- al ARRRASTRAR sÃ­ aplica el paso (0.1 -> valores en la rejilla)
 	local hit = sens.Object:FindFirstChild("Hit")
 	if not hit then
-		ok(false, "no se encontró el Hit del slider de sensibilidad")
+		ok(false, "no se encontrÃ³ el Hit del slider de sensibilidad")
 	elseif SIM then
 		fire(hit.InputBegan, fakeInput(MOUSE1, 210, 400))
 		fire(game:GetService("UserInputService").InputChanged, fakeInput(MOVE, 333, 400))
@@ -389,25 +447,25 @@ if sens then
 end
 
 --------------------------------------------------------------------
--- 6) Interacción real (eventos de entrada)
+-- 6) InteracciÃ³n real (eventos de entrada)
 --------------------------------------------------------------------
-section("6. Interacción con eventos")
+section("6. InteracciÃ³n con eventos")
 
 if SIM then
-	step("interacción toggle", function()
+	step("interacciÃ³n toggle", function()
 		local row = toggle.Object
 		fire(row.MouseEnter)
-		fire(row.InputBegan, fakeInput(MOUSE1, 300, 200)) -- presión: contorno
+		fire(row.InputBegan, fakeInput(MOUSE1, 300, 200)) -- presiÃ³n: contorno
 		fire(game:GetService("UserInputService").InputEnded, fakeInput(MOUSE1, 300, 200))
 		fire(row.MouseButton1Click) -- al soltar el clic, como en LIBB
 		fire(row.MouseLeave)
 	end)
-	ok(toggle:Get() == true, "clic en la fila del toggle lo encendió")
+	ok(toggle:Get() == true, "clic en la fila del toggle lo encendiÃ³")
 
-	step("interacción slider (arrastre)", function()
+	step("interacciÃ³n slider (arrastre)", function()
 		local hit = slider.Object:FindFirstChild("Hit")
 		if not hit then
-			error("no se encontró el Hit del slider")
+			error("no se encontrÃ³ el Hit del slider")
 		end
 		fire(hit.InputBegan, fakeInput(MOUSE1, 200, 300))
 		fire(game:GetService("UserInputService").InputChanged, fakeInput(MOVE, 350, 300))
@@ -416,15 +474,15 @@ if SIM then
 	end)
 	ok(slider:Get() == 100, "arrastrar hasta el final da 100 (da " .. tostring(slider:Get()) .. ")")
 
-	step("interacción barra de arrastre", function()
+	step("interacciÃ³n barra de arrastre", function()
 		-- la ralla cuelga del ScreenGui (fuera de la ventana), arriba
 		local dragBar = ui.Gui:FindFirstChild("DragBar")
 		if not dragBar then
-			error("no se encontró DragBar")
+			error("no se encontrÃ³ DragBar")
 		end
 		local dragHit = ui.Gui:FindFirstChild("DragHit")
 		if not dragHit then
-			error("no se encontró DragHit")
+			error("no se encontrÃ³ DragHit")
 		end
 		fire(dragHit.MouseEnter)
 		fire(dragHit.InputBegan, fakeInput(MOUSE1, 500, 700))
@@ -438,7 +496,7 @@ if SIM then
 		local header = ui.Object:FindFirstChild("Header")
 		local headerDrag = header and header:FindFirstChild("HeaderDrag")
 		if not headerDrag then
-			error("no se encontró HeaderDrag")
+			error("no se encontrÃ³ HeaderDrag")
 		end
 		fire(headerDrag.InputBegan, fakeInput(MOUSE1, 400, 300))
 		fire(game:GetService("UserInputService").InputChanged, fakeInput(MOVE, 450, 340))
@@ -446,16 +504,16 @@ if SIM then
 	end)
 	ok(true, "arrastre por cabecera sin errores")
 else
-	skip("interacción toggle / slider / ralla / cabecera")
+	skip("interacciÃ³n toggle / slider / ralla / cabecera")
 end
 
 --------------------------------------------------------------------
--- 7) Título, minimizar y restaurar
+-- 7) TÃ­tulo, minimizar y restaurar
 --------------------------------------------------------------------
-section("7. Título y minimizar")
+section("7. TÃ­tulo y minimizar")
 
-ui:SetTitle("Flow · prueba")
-ok(ui:GetTitle() == "Flow · prueba", "SetTitle / GetTitle")
+ui:SetTitle("Flow Â· prueba")
+ok(ui:GetTitle() == "Flow Â· prueba", "SetTitle / GetTitle")
 
 ui:Minimize()
 ok(ui:IsMinimized() == true, "ui:Minimize() -> IsMinimized true")
@@ -466,7 +524,7 @@ ok(ui:IsMinimized() == true, "ui:ToggleMinimize() minimiza")
 ui:ToggleMinimize()
 ok(ui:IsMinimized() == false, "ui:ToggleMinimize() restaura")
 
--- botón de cabecera: adhesivos, icono del script y cambio de estado
+-- botÃ³n de cabecera: adhesivos, icono del script y cambio de estado
 local minBtn, minIcon, closeIcon = nil, nil, nil
 step("botones de cabecera", function()
 	local header = ui.Object:FindFirstChild("Header")
@@ -475,6 +533,19 @@ step("botones de cabecera", function()
 	if not minBtn or not closeBtn then
 		error("faltan MinimizeBtn o CloseBtn")
 	end
+	-- con la ventana minimizada: píldora CORTA sin subtítulo,
+	-- ancho ajustado al contenido y centrada donde estaba
+	local wAntes = ui.Object.Size.X.Offset
+	ui:Minimize()
+	ok(ui.Object.Size.Y.Offset == 50, "minimizada mide 50 px de alto")
+	ok(ui.Object.Size.X.Offset < wAntes, "minimizada es más estrecha (píldora corta)")
+	local subt = header:FindFirstChild("Subtitle")
+	if subt then
+		ok(subt.TextTransparency >= 0.99, "minimizada no se ve el subtítulo")
+	end
+	ui:Restore()
+	ok(ui.Object.Size.Y.Offset > 50, "restaurada vuelve al alto completo")
+	ok(ui.Object.Size.X.Offset == wAntes, "restaurada vuelve al ancho completo")
 	minIcon = minBtn:FindFirstChild("Icon")
 	closeIcon = closeBtn:FindFirstChild("Icon")
 	if not minIcon or not closeIcon then
@@ -483,7 +554,7 @@ step("botones de cabecera", function()
 	-- sin burbuja: los botones no llevan anillo ni fondo
 	ok(minBtn:FindFirstChild("Stroke") == nil and closeBtn:FindFirstChild("Stroke") == nil,
 		"los botones de cabecera son invisibles (sin burbuja)")
-	-- icono del script, arriba a la izquierda, antes del título
+	-- icono del script, arriba a la izquierda, antes del tÃ­tulo
 	local sIcon = header:FindFirstChild("ScriptIcon")
 	ok(sIcon ~= nil and sIcon.Image == "rbxassetid://139176500580422",
 		"icono del script en la cabecera (139176500580422)")
@@ -504,7 +575,7 @@ ui:Restore()
 ok(minIcon ~= nil and minIcon.Image == "rbxassetid://137825018533362",
 	"al restaurar vuelve al adhesivo de minimizar")
 
--- y también al clicar el propio botón (solo si hay eventos)
+-- y tambiÃ©n al clicar el propio botÃ³n (solo si hay eventos)
 if SIM then
 	step("clic en MinimizeBtn", function()
 		fire(minBtn.MouseButton1Click)
@@ -521,7 +592,7 @@ end
 ok(ui:IsMinimized() == false, "la ventana queda restaurada")
 
 --------------------------------------------------------------------
--- 8) Mostrar / ocultar / posición
+-- 8) Mostrar / ocultar / posiciÃ³n
 --------------------------------------------------------------------
 section("8. Show / Hide / SetPosition")
 
@@ -550,7 +621,7 @@ step("segunda Create con la misma clave", function()
 end)
 ok(type(ui2) == "table", "segunda ventana creada")
 ok(_G.FlowLibPrueba == ui2, "el singleton ahora apunta a la segunda")
--- la primera quedó destruida por el singleton; doble destroy no debe fallar
+-- la primera quedÃ³ destruida por el singleton; doble destroy no debe fallar
 step("destruir dos veces la primera", function()
 	ui:Destroy()
 	ui:Destroy()
@@ -559,7 +630,7 @@ ok(true, "doble Destroy de la primera sin errores")
 ui = ui2 -- seguimos con la segunda para el cierre
 
 --------------------------------------------------------------------
--- 10) Cierre (fade + onClose + destrucción)
+-- 10) Cierre (fade + onClose + destrucciÃ³n)
 --------------------------------------------------------------------
 section("10. Cierre")
 
@@ -568,12 +639,12 @@ ui:Close()
 
 ok(guiRef ~= nil and guiRef.ClassName == "ScreenGui", "referencia al ScreenGui antes de cerrar")
 
--- Close lanza el fade con task.delay(0.3): aquí comprobamos
--- que onClose se disparó (se llama al inicio del cierre)
-ok(cerrada == true, "onClose se ejecutó al cerrar")
+-- Close lanza el fade con task.delay(0.3): aquÃ­ comprobamos
+-- que onClose se disparÃ³ (se llama al inicio del cierre)
+ok(cerrada == true, "onClose se ejecutÃ³ al cerrar")
 
 step("destruir tras Close", function()
-	ui:Destroy() -- no debe fallar aunque Close ya esté en marcha
+	ui:Destroy() -- no debe fallar aunque Close ya estÃ© en marcha
 end)
 ok(true, "Destroy tras Close sin errores")
 
@@ -582,12 +653,12 @@ ok(true, "Destroy tras Close sin errores")
 --------------------------------------------------------------------
 -- El cierre del paso 10 destruye la ventana: para que puedas
 -- VER la LIB tras ejecutar la prueba, se crea una ventana nueva
--- con el contenido completo. NO se cierra: ciérrala con su
--- botón cuando quieras.
-section("11. Ventana para inspección")
+-- con el contenido completo. NO se cierra: ciÃ©rrala con su
+-- botÃ³n cuando quieras.
+section("11. Ventana para inspecciÃ³n")
 
 local uiFinal = nil
-step("crear ventana de inspección", function()
+step("crear ventana de inspecciÃ³n", function()
 	uiFinal = FlowLib:Create({
 		title = "Flow",
 		subtitle = "Prueba de la LIB",
@@ -614,10 +685,10 @@ step("crear ventana de inspección", function()
 end)
 ok(uiFinal ~= nil and uiFinal.Gui ~= nil and uiFinal.Gui.Parent ~= nil
 	and uiFinal.Gui.Enabled ~= false,
-	"ventana final creada, montada y visible (se queda abierta para inspección)")
+	"ventana final creada, montada y visible (se queda abierta para inspecciÃ³n)")
 
 --------------------------------------------------------------------
--- 12 · Ralla configurable: ABAJO con opts.barPos = "bottom"
+-- 12 Â· Ralla configurable: ABAJO con opts.barPos = "bottom"
 --------------------------------------------------------------------
 local uiBar = FlowLib:Create({
 	title = "Ralla abajo",
@@ -630,7 +701,7 @@ local barAbajo = uiBar.Gui:FindFirstChild("DragBar")
 ok(barAbajo ~= nil, "con barPos = bottom existe la ralla")
 if barAbajo then
 	ok(barAbajo.Position.Y.Offset == uiBar.Object.Position.Y.Offset
-		+ uiBar.Object.Size.Y.Offset + 6,
+		+ uiBar.Object.Size.Y.Offset,
 		"la ralla abajo cuelga del borde inferior")
 	ok(uiBar.Object:FindFirstChild("Header").Position.Y.Offset == 0,
 		"con la ralla abajo NO hay franja: la cabecera arranca en 0")
@@ -638,7 +709,7 @@ end
 uiBar:Destroy()
 
 --------------------------------------------------------------------
--- 13 · La X CIERRA la interfaz (ya no hay isla dinámica)
+-- 13 Â· La X CIERRA la interfaz (ya no hay isla dinÃ¡mica)
 --------------------------------------------------------------------
 local cerradaX = false
 local uiX = FlowLib:Create({
@@ -659,7 +730,7 @@ if closeBtnX then
 	ok(uiX.Gui:FindFirstChild("Island") == nil,
 		"la X NO crea ninguna isla")
 else
-	ok(false, "no se encontró el botón de cerrar")
+	ok(false, "no se encontrÃ³ el botÃ³n de cerrar")
 end
 step("destruir la ventana de la X", function()
 	uiX:Destroy()
@@ -678,6 +749,6 @@ print(resumen)
 if failed == 0 then
 	print("TODO CORRECTO")
 else
-	print("HAY FALLOS: revisa las líneas [FALLA]")
+	print("HAY FALLOS: revisa las lÃ­neas [FALLA]")
 end
 print("----------------------------------------")

@@ -96,6 +96,11 @@ local BAR_FILL_B = Color3.fromRGB(255, 255, 255) -- progreso: extremo derecho (b
 	local ICON_MIN = "rbxassetid://137825018533362"    -- minimizar
 	local ICON_MAX = "rbxassetid://129093393549343"    -- maximizar / restaurar
 	local ICON_CLOSE = "rbxassetid://110499493929342"  -- cerrar
+	-- Adhesivo del boton de BIND (tecla asignada al toggle)
+	local ICON_BIND = "rbxassetid://125441495300087"
+	-- Adhesivo de la esquina para redimensionar (el mismo que
+	-- usa LIBB, sacado del thumb del asset)
+	local ICON_RESIZE = "rbxthumb://type=Asset&id=82041111650203&w=420&h=420"
 	-- Adhesivos de cabecera: GRANDES (28 px dentro de un
 	-- boton de 36) para que se vean con buena textura; al 25%
 	-- en reposo y opacos con el cursor encima. El boton de
@@ -144,9 +149,11 @@ local TAB_ACTIVE_A = 0.25
 	-- En reposo APAGADA: se enciende solo cuando el cursor pasa
 	-- por la ralla y se apaga al arrastrar.
 	local DRAG_H = 4
-	local DRAG_IN = 6            -- Y de la ralla dentro de la ventana
-	local DRAG_GAP = 6           -- hueco al minimizar (fuera, arriba)
-	local TOP_STRIP = DRAG_H + DRAG_IN   -- franja que ocupa la ralla
+	-- PEGADAS al borde: sin franja hueca arriba y sin hueco
+	-- abajo (la ralla toca el borde de la ventana)
+	local DRAG_IN = 0            -- Y de la ralla dentro de la ventana
+	local DRAG_GAP = 0           -- hueco (0 = pegada al borde)
+	local TOP_STRIP = 0          -- sin franja: la cabecera arranca en 0
 	local DRAG_BAR_ON = 0        -- opacidad encendida
 	local DRAG_BAR_OFF = 1       -- opacidad apagada (invisible)
 	-- Fisica del arrastre: seguimiento suave del cursor y
@@ -158,14 +165,34 @@ local TAB_ACTIVE_A = 0.25
 	local MARGIN = 14            -- margen minimo contra el borde
 
 -- Toggle (mismas medidas que LIBB: switch 56x26, perilla 32x20;
--- la perilla NO crece al presionar: solo cambia de color
--- (gris oscuro en reposo, BLANCA al tocarla/mantenerla y
--- blanca mientras este activada))
+-- la perilla NUNCA cambia de tamano ni se pone blanca al
+-- presionar: solo cambia de color al SOLTAR (gris oscuro en
+-- reposo, BLANCA mientras este activada))
 local ROW_TOGGLE_H = 36
 local TOGGLE_W, TOGGLE_H = 56, 26
 local TOGGLE_KNOB_W, TOGGLE_KNOB_H = 32, 20
 local KNOB_X_OFF, KNOB_X_ON = 19, 37
 local KNOB_OFF = Color3.fromRGB(40, 40, 40) -- perilla apagada
+local KNOB_A = 0.15          -- transparencia de la perilla
+local KNOB_A_PRESS = 0.05    -- al presionar: mas solida, sin ponerse blanca
+
+-- BIND: tecla asignada a un toggle (handle:Bind()). Pildora MENOS
+-- redondeada que el switch (radio 8) y del mismo alto (26). Dentro
+-- lleva el adhesivo 125441495300087 al 10% (0 al pasar el cursor),
+-- la tecla asignada cuando la hay, o 3 puntitos rebotando mientras
+-- espera la tecla. A su izquierda, el boton X que la desasigna.
+local BIND_W = 64              -- ancho del boton
+local BIND_R = 8               -- radio (poco redondeado)
+local BIND_ICON_A = 0.1        -- adhesivo al 10% en reposo
+local BIND_UNBIND_W = 26       -- ancho del boton X
+local BIND_DOT = 5             -- tamano de los puntitos
+local BIND_DOT_GAP = 8         -- separacion entre puntitos
+local BIND_DOT_UP = 4          -- altura del rebote
+local BIND_HOVER = Color3.fromRGB(78, 78, 78)
+
+-- Redimensionado por la esquina inferior derecha (mismo adhesivo
+-- que LIBB): solo limite MINIMO, sin maximo
+local RESIZE_MIN_W, RESIZE_MIN_H = 180, 150
 
 -- Slider (marco de 48, pista de 10 y pastilla de 22x14 que
 -- crece a 28x18 al presionar; la pastilla lleva sombra como
@@ -381,25 +408,22 @@ local function makeToggle(bus, parent, opts, order)
 	local callback = opts.callback
 	local value = (opts.default == true)
 	local pressing = false
-	local hovering = false
 
+	-- SIN recuadro: la fila es transparente (solo la etiqueta y
+	-- el switch sobre el fondo de la ventana); un cajon ancho con
+	-- borde se ve pesado en la ventana
 	local row = create("TextButton", {
 		Name = "ToggleRow",
 		Size = UDim2.new(1, 0, 0, ROW_TOGGLE_H),
-		BackgroundColor3 = ROW,
-		BackgroundTransparency = 0.3,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = false,
 		LayoutOrder = order or 1,
 		ZIndex = 3,
 	}, parent)
-	round(10, row)
-	hairline(row, 0.9)
 
-	-- el label no se usa por codigo (solo se dibuja): _ para
-	-- que el analizador no lo marque como variable sin usar
-	local _label = create("TextLabel", {
+	local label = create("TextLabel", {
 		Name = "Label",
 		Position = UDim2.fromOffset(12, 0),
 		-- el texto termina 12 px antes del switch (no lo pisa)
@@ -432,10 +456,10 @@ local function makeToggle(bus, parent, opts, order)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(value and KNOB_X_ON or KNOB_X_OFF, TOGGLE_H * 0.5),
 		Size = UDim2.fromOffset(TOGGLE_KNOB_W, TOGGLE_KNOB_H),
-		-- gris oscuro en reposo; la ponen blanca el contacto y
-		-- el estado activado (NUNCA cambia de tamano)
+		-- gris oscuro en reposo; la pone BLANCA solo el estado
+		-- activado al SOLTAR (NUNCA cambia de tamano)
 		BackgroundColor3 = value and WHITE or KNOB_OFF,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = KNOB_A,
 		BorderSizePixel = 0,
 		ZIndex = 5,
 	}, switch)
@@ -444,23 +468,14 @@ local function makeToggle(bus, parent, opts, order)
 	-- (blur 6 al 60%, igual que la del slider)
 	attachBlur(knob, 6, 0.6, UDim2.new(0, 0, 0, 3), BLACK)
 
-	-- la fila nunca cambia por el estado: solo hover/press
-	local function rowColor()
-		if pressing then return ROW_PRESS end
-		if hovering then return ROW_HOVER end
-		return ROW
-	end
-
-	local function paintRow()
-		tween(row, FAST, { BackgroundColor3 = rowColor() })
-	end
-
-	-- la perilla solo cambia de COLOR (no de tamano): blanca
-	-- al tocarla o mantenerla y blanca si esta activada; en
-	-- reposo apagada, gris oscuro
+	-- La perilla NUNCA se pone blanca al presionar: al mantener
+	-- el clic solo se pone un poco mas solida; el color blanco
+	-- lo pone el estado activado, al soltar el clic
 	local function knobPaint()
-		local white = pressing or value
-		tween(knob, FAST, { BackgroundColor3 = white and WHITE or KNOB_OFF })
+		tween(knob, FAST, {
+			BackgroundColor3 = value and WHITE or KNOB_OFF,
+			BackgroundTransparency = pressing and KNOB_A_PRESS or KNOB_A,
+		})
 	end
 
 	local function setPressing(down)
@@ -469,7 +484,6 @@ local function makeToggle(bus, parent, opts, order)
 		end
 		pressing = down
 		knobPaint()
-		paintRow()
 	end
 	bus:addRelease(function()
 		setPressing(false)
@@ -487,34 +501,24 @@ local function makeToggle(bus, parent, opts, order)
 		})
 		-- activada: la perilla se queda BLANCA
 		knobPaint()
-		paintRow()
 		if fire then
 			safeCall(callback, value)
 		end
 		return value
 	end
 
-	row.InputBegan:Connect(function(input)
+	bus:track(row.InputBegan:Connect(function(input)
 		local t = input.UserInputType
 		if t ~= MOUSE1 and t ~= TOUCH then
 			return
 		end
 		setPressing(true)
-	end)
-
-	row.MouseEnter:Connect(function()
-		hovering = true
-		paintRow()
-	end)
-	row.MouseLeave:Connect(function()
-		hovering = false
-		paintRow()
-	end)
+	end))
 
 	-- como en LIBB: el toggle cambia al soltar el clic
-	row.MouseButton1Click:Connect(function()
+	bus:track(row.MouseButton1Click:Connect(function()
 		setValue(not value, true)
-	end)
+	end))
 
 	local handle = { Object = row }
 	function handle:Get()
@@ -526,6 +530,297 @@ local function makeToggle(bus, parent, opts, order)
 	function handle:Toggle()
 		return setValue(not value, true)
 	end
+
+	------------------------------------------------------------
+	-- BIND · tecla asignada al toggle. Se anyade encima de un
+	-- toggle ya creado con handle:Bind(). Orden en la fila:
+	--   [ etiqueta ] ....... [ X ][ BIND ][ switch ]
+	-- (el BIND a la izquierda del switch y la X a la izquierda
+	-- del BIND; la X solo se ve cuando hay tecla asignada)
+	------------------------------------------------------------
+	local bindBtn, bindIcon, unbindBtn, unbindIcon = nil, nil, nil, nil
+	local dots, dotX, dotTweens = {}, {}, {}
+	local bindKey = nil        -- Enum.KeyCode / Enum.UserInputType o nil
+	local bindListening = false
+	local bindCallback = nil
+	local bindHover, unbindHover = false, false
+	local bindHandle = nil
+
+	local function keyName(k)
+		if k == nil then
+			return ""
+		end
+		local ok, n = pcall(function()
+			return k.Name
+		end)
+		if ok and type(n) == "string" and n ~= "" then
+			return n
+		end
+		return tostring(k)
+	end
+
+	local function stopDots()
+		for i = 1, #dotTweens do
+			pcall(function()
+				dotTweens[i]:Cancel()
+			end)
+		end
+		dotTweens = {}
+		for i = 1, #dots do
+			dots[i].Position = UDim2.new(0.5, dotX[i], 0.5, 0)
+		end
+	end
+
+	-- 3 puntitos redondeados subiendo y bajando suavemente,
+	-- escalonados (cada uno empieza 0.1 s despues que el anterior)
+	local function startDots()
+		stopDots()
+		for i = 1, #dots do
+			local info = TweenInfo.new(0.3, Enum.EasingStyle.Quad,
+				Enum.EasingDirection.InOut)
+			local tw = TweenService:Create(dots[i], info, {
+				Position = UDim2.new(0.5, dotX[i], 0.5, -BIND_DOT_UP),
+			})
+			tw:Play()
+			table.insert(dotTweens, tw)
+		end
+	end
+
+	-- 3 estados: sin tecla (el adhesivo), esperando la tecla
+	-- (los puntitos) y con tecla (el nombre dentro del boton)
+	local function paintBind()
+		if not bindBtn then
+			return
+		end
+		if not bindListening then
+			stopDots()
+		end
+		if bindListening then
+			bindIcon.Visible = false
+			bindBtn.Text = ""
+			for i = 1, #dots do
+				dots[i].Visible = true
+			end
+		elseif bindKey ~= nil then
+			bindIcon.Visible = false
+			for i = 1, #dots do
+				dots[i].Visible = false
+			end
+			bindBtn.Text = keyName(bindKey)
+		else
+			bindIcon.Visible = true
+			for i = 1, #dots do
+				dots[i].Visible = false
+			end
+			bindBtn.Text = ""
+		end
+		-- la X de desasignar solo se ve con tecla asignada
+		local showX = (bindKey ~= nil)
+		unbindBtn.Visible = showX
+		unbindIcon.ImageTransparency = showX and 0.35 or 1
+	end
+
+	-- al pulsar el BIND con tecla asignada solo se CAMBIA de
+	-- tecla: quitarla es cosa de la X
+	local function assignKey(k)
+		if not bindListening then
+			return
+		end
+		bindListening = false
+		bindKey = k
+		paintBind()
+		safeCall(bindCallback, bindKey)
+	end
+
+	local function clearKey()
+		bindListening = false
+		bindKey = nil
+		paintBind()
+		safeCall(bindCallback, nil)
+	end
+
+	function handle:Bind(o)
+		o = o or {}
+		if bindBtn then
+			if o.callback ~= nil then
+				bindCallback = o.callback
+			end
+			return bindHandle
+		end
+		bindCallback = o.callback
+
+		-- la etiqueta se estrecha para dejar sitio a [X][BIND]
+		label.Size = UDim2.new(1, -240, 1, 0)
+
+		-- X de desasignar (misma X que la de cerrar la ventana)
+		unbindBtn = create("TextButton", {
+			Name = "UnbindBtn",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -159, 0.5, 0),
+			Size = UDim2.fromOffset(BIND_UNBIND_W, TOGGLE_H),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			Visible = false,
+			ZIndex = 4,
+		}, row)
+		unbindIcon = create("ImageLabel", {
+			Name = "Icon",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(16, 16),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = ICON_CLOSE,
+			ImageColor3 = WHITE,
+			ImageTransparency = 1,
+			ScaleType = Enum.ScaleType.Fit,
+			ZIndex = 5,
+		}, unbindBtn)
+
+		-- boton BIND: pildora MENOS redondeada que el switch
+		-- (radio 8) y del mismo alto (26)
+		bindBtn = create("TextButton", {
+			Name = "BindBtn",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -60, 0.5, 0),
+			Size = UDim2.fromOffset(BIND_W, TOGGLE_H),
+			BackgroundColor3 = SWITCH_OFF,
+			BorderSizePixel = 0,
+			Text = "",
+			Font = FONT_BODY,
+			TextColor3 = WHITE,
+			TextSize = 11,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			AutoButtonColor = false,
+			ZIndex = 4,
+		}, row)
+		round(BIND_R, bindBtn)
+
+		-- adhesivo 125441495300087, bien DENTRO del boton:
+		-- al 10% en reposo y a su transparencia normal (0) al
+		-- pasar el cursor
+		bindIcon = create("ImageLabel", {
+			Name = "BindIcon",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, -16, 1, -8),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = ICON_BIND,
+			ImageColor3 = WHITE,
+			ImageTransparency = BIND_ICON_A,
+			ScaleType = Enum.ScaleType.Fit,
+			ZIndex = 5,
+		}, bindBtn)
+
+		-- 3 puntitos redondeados (pildora) para la animacion
+		for i = 1, 3 do
+			local xoff = (i - 2) * (BIND_DOT + BIND_DOT_GAP)
+			dotX[i] = xoff
+			dots[i] = create("Frame", {
+				Name = "Dot" .. i,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, xoff, 0.5, 0),
+				Size = UDim2.fromOffset(BIND_DOT, BIND_DOT),
+				BackgroundColor3 = WHITE,
+				BackgroundTransparency = 0.2,
+				BorderSizePixel = 0,
+				Visible = false,
+				ZIndex = 6,
+			}, bindBtn)
+			round(UDim.new(1, 0), dots[i])
+		end
+
+		bus:track(bindBtn.MouseEnter:Connect(function()
+			bindHover = true
+			tween(bindBtn, FAST, { BackgroundColor3 = BIND_HOVER })
+			if not bindKey and not bindListening then
+				tween(bindIcon, FAST, { ImageTransparency = 0 })
+			end
+		end))
+		bus:track(bindBtn.MouseLeave:Connect(function()
+			bindHover = false
+			tween(bindBtn, FAST, { BackgroundColor3 = SWITCH_OFF })
+			tween(bindIcon, FAST, { ImageTransparency = BIND_ICON_A })
+		end))
+		-- pulsar (con o sin tecla) = empezar a esperar la tecla
+		bus:track(bindBtn.MouseButton1Click:Connect(function()
+			bindListening = true
+			paintBind()
+			startDots()
+		end))
+
+		bus:track(unbindBtn.MouseEnter:Connect(function()
+			unbindHover = true
+			if unbindBtn.Visible then
+				tween(unbindIcon, FAST, { ImageTransparency = 0 })
+			end
+		end))
+		bus:track(unbindBtn.MouseLeave:Connect(function()
+			unbindHover = false
+			tween(unbindIcon, FAST, { ImageTransparency = 0.35 })
+		end))
+		-- la X desasigna la tecla del bind
+		bus:track(unbindBtn.MouseButton1Click:Connect(function()
+			clearKey()
+		end))
+
+		-- captura de la tecla (solo mientras el bind escucha):
+		-- el propio clic en el BIND NO se captura, para que no se
+		-- asigne la tecla del raton por accidente
+		bus:track(bindBtn.InputBegan:Connect(function(input)
+			if not bindListening then
+				return
+			end
+			local kc = input.KeyCode
+			if kc ~= nil and kc ~= Enum.KeyCode.Unknown then
+				assignKey(kc)
+			end
+		end))
+		bus:track(UserInputService.InputBegan:Connect(function(input)
+			if not bindListening then
+				return
+			end
+			local t = input.UserInputType
+			-- no se captura el clic en el propio BIND ni en la X
+			if t == MOUSE1 and (bindHover or unbindHover) then
+				return
+			end
+			local kc = input.KeyCode
+			if kc ~= nil and kc ~= Enum.KeyCode.Unknown then
+				assignKey(kc)
+				return
+			end
+			if t ~= nil and t ~= MOVE and t ~= Enum.UserInputType.None then
+				assignKey(t)
+			end
+		end))
+
+		bindHandle = { Object = bindBtn }
+		function bindHandle:Get()
+			return bindKey
+		end
+		function bindHandle:Set(k)
+			bindListening = false
+			bindKey = k
+			paintBind()
+			safeCall(bindCallback, bindKey)
+			return bindKey
+		end
+		function bindHandle:Clear()
+			clearKey()
+			return nil
+		end
+
+		if o.default ~= nil then
+			bindKey = o.default
+		end
+		paintBind()
+		return bindHandle
+	end
+
 	return handle
 end
 
@@ -614,16 +909,28 @@ local function makeSlider(bus, parent, opts, order)
 	}, row)
 	round(UDim.new(1, 0), track)
 
-	local fill = create("Frame", {
-		Name = "Fill",
+	-- El degradado NO se estira: el Fill es una MASCARA (recorte)
+	-- del ancho del progreso; dentro hay una capa SIEMPRE del
+	-- ancho completo de la pista que lleva el UGradiente
+	local fillClip = create("Frame", {
+		Name = "FillClip",
 		Size = UDim2.fromOffset(0, SLIDER_TRACK_H),
 		BackgroundColor3 = WHITE,
 		BorderSizePixel = 0,
+		ClipsDescendants = true,
 		ZIndex = 5,
 	}, track)
 	-- los DOS extremos redondeados: ni el inicio ni el final
 	-- del progreso se ven cuadrados
-	round(UDim.new(1, 0), fill)
+	round(UDim.new(1, 0), fillClip)
+
+	local fill = create("Frame", {
+		Name = "Fill",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = WHITE,
+		BorderSizePixel = 0,
+		ZIndex = 5,
+	}, fillClip)
 
 	local _fillGrad = create("UIGradient", {
 		Name = "ProgressGrad",
@@ -719,7 +1026,7 @@ local function makeSlider(bus, parent, opts, order)
 		if fillTween then
 			pcall(function() fillTween:Cancel() end)
 		end
-		fillTween = tween(fill, SLIDE, { Size = UDim2.fromOffset(fw, SLIDER_TRACK_H) })
+		fillTween = tween(fillClip, SLIDE, { Size = UDim2.fromOffset(fw, SLIDER_TRACK_H) })
 		valueLabel.Text = formatValue(value)
 	end
 
@@ -934,6 +1241,7 @@ function FlowLib:Create(opts)
 	local main, mainCorner, border, winShadow = nil, nil, nil, nil
 	local titleLabel, subtitleLabel, scriptIcon, headerDrag = nil, nil, nil, nil
 	local body, bar, barHit = nil, nil, nil
+	local grip, gripIcon = nil, nil
 	local minBtn, minIcon = nil, nil
 	local headBtns = {}
 	local barW, wideW = nil, nil
@@ -1016,6 +1324,12 @@ function FlowLib:Create(opts)
 			{ titleLabel, "TextTransparency", show and 0 or 1 },
 			{ body, "GroupTransparency", show and 0 or 1 },
 		}
+		if grip then
+			table.insert(list, { grip, "Visible", show })
+		end
+		if gripIcon then
+			table.insert(list, { gripIcon, "ImageTransparency", show and 0.45 or 1 })
+		end
 		if subtitleLabel then
 			table.insert(list, { subtitleLabel, "TextTransparency", show and 0 or 1 })
 		end
@@ -1034,6 +1348,12 @@ function FlowLib:Create(opts)
 				a = b.hov and 0 or HEAD_ICON_A
 			end
 			table.insert(list, { b.ic, "ImageTransparency", a })
+		end
+		if show then
+			table.insert(list, { grip, "Visible", true })
+			table.insert(list, { gripIcon, "ImageTransparency", 0.45 })
+		else
+			table.insert(list, { grip, "Visible", false })
 		end
 		if show then
 			table.insert(list, { bar, "BackgroundTransparency", barActive and DRAG_BAR_ON or DRAG_BAR_OFF })
@@ -1442,6 +1762,92 @@ function FlowLib:Create(opts)
 	bus:track(main:GetPropertyChangedSignal("Position"):Connect(syncBar))
 	bus:track(main:GetPropertyChangedSignal("Size"):Connect(syncBar))
 
+	-- 2.4b · REDIMENSIONADO por la esquina INFERIOR DERECHA.
+	-- Mismo adhesivo que LIBB (rbxthumb 82041111650203, rect
+	-- 320x320); crece hacia ABAJO/DERECHA sin recentrar y sin
+	-- maximo (solo el minimo). Se arrastra mientras se mantiene
+	-- pulsado, como el resto de la ventana.
+	local resizeState = nil
+	grip = create("TextButton", {
+		Name = "ResizeGrip",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -2, 1, -2),
+		Size = UDim2.fromOffset(30, 30),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 17,
+	}, main)
+	gripIcon = create("ImageLabel", {
+		Name = "Icon",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(22, 22),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Image = ICON_RESIZE,
+		ImageColor3 = WHITE,
+		ImageTransparency = 0.45,
+		ScaleType = Enum.ScaleType.Crop,
+		ZIndex = 18,
+	}, grip)
+	-- el recorte del thumb: el mismo que usa LIBB
+	pcall(function()
+		gripIcon.ImageRectOffset = Vector2.new(50, 50)
+		gripIcon.ImageRectSize = Vector2.new(320, 320)
+	end)
+
+	bus:track(grip.MouseEnter:Connect(function()
+		if not vis or closing then
+			return
+		end
+		tween(gripIcon, FAST, { ImageTransparency = 0.15 })
+	end))
+	bus:track(grip.MouseLeave:Connect(function()
+		if closing or resizeState then
+			return
+		end
+		tween(gripIcon, FAST, { ImageTransparency = 0.45 })
+	end))
+	bus:track(grip.InputBegan:Connect(function(input)
+		local t = input.UserInputType
+		if (t ~= MOUSE1 and t ~= TOUCH) or closing or destroyed or minimized then
+			return
+		end
+		if posTween then
+			pcall(function() posTween:Cancel() end)
+			posTween = nil
+		end
+		resizeState = {
+			mx = input.Position.X,
+			my = input.Position.Y,
+			w = main.Size.X.Offset,
+			h = main.Size.Y.Offset,
+		}
+	end))
+	bus:addDrag(function(input)
+		local st = resizeState
+		if not st then
+			return
+		end
+		local w = st.w + (input.Position.X - st.mx)
+		local h = st.h + (input.Position.Y - st.my)
+		w = math.max(RESIZE_MIN_W, w)
+		h = math.max(RESIZE_MIN_H, h)
+		resizeN = resizeN + 1
+		tween(main, FAST, { Size = UDim2.fromOffset(w, h) })
+		syncBar()
+	end)
+	bus:addRelease(function()
+		if not resizeState then
+			return
+		end
+		resizeState = nil
+		tween(gripIcon, FAST, { ImageTransparency = 0.45 })
+		syncBar()
+	end)
+
 	-- franja de la ralla: con la ralla ARRIBA dentro de la
 	-- ventana, la cabecera y el cuerpo bajan stripH px; al
 	-- minimizar la ralla sale fuera y todo vuelve a subir. Con
@@ -1491,9 +1897,18 @@ function FlowLib:Create(opts)
 		resizing = true
 		-- la cabecera y el cuerpo bajan/suben la franja
 		applyStrip(not m, MIN_T)
+		-- con la ventana minimizada el subtitulo NO se ve (la
+		-- pildora corta solo lleva el titulo)
+		if subtitleLabel then
+			tween(subtitleLabel, MIN_T, { TextTransparency = m and 1 or 0 })
+		end
 		if m then
 			body.Visible = false
-			sizeTween = tweenOnce(main, MIN_T, { Size = UDim2.fromOffset(width, MIN_H) }, function(status)
+			-- la pildora minimizada es CORTA: ancho ajustado al
+			-- contenido y centrada donde estaba la ventana
+			local minW = math.max(RESIZE_MIN_W, math.min(width, 210))
+			local cx = main.Position.X.Offset + math.floor((width - minW) * 0.5)
+			sizeTween = tweenOnce(main, MIN_T, { Size = UDim2.fromOffset(minW, MIN_H) }, function(status)
 				if resizeN == myN then
 					resizing = false
 					if status ~= "Cancelled" then
@@ -1501,8 +1916,9 @@ function FlowLib:Create(opts)
 					end
 				end
 			end)
+			tween(main, MIN_T, { Position = UDim2.fromOffset(cx, main.Position.Y.Offset) })
 			if mainCorner then
-				tween(mainCorner, MIN_T, { CornerRadius = UDim.new(0, math.floor(MIN_H * 0.5)) })
+				tween(mainCorner, MIN_T, { CornerRadius = UDim.new(1, 0) })
 			end
 		else
 			sizeTween = tweenOnce(main, MIN_T, { Size = UDim2.fromOffset(width, height) }, function(status)
@@ -1868,6 +2284,12 @@ function FlowLib:Create(opts)
 		end
 		function tab:Toggle(o)
 			return buildToggle(bus, scroll, o, takeOrder())
+		end
+		-- una fila SOLO de BIND (sin toggle): util para asignar
+		-- una tecla a algo que no es un interruptor
+		function tab:Bind(o)
+			local t = buildToggle(bus, scroll, { name = (o and o.name) or "Bind" }, takeOrder())
+			return t:Bind(o)
 		end
 		function tab:Slider(o)
 			return buildSlider(bus, scroll, o, takeOrder())
